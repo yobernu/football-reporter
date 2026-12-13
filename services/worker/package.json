@@ -1,0 +1,21 @@
+{
+  "name": "@football-reporter/worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@football-reporter/ai": "workspace:*",
+    "@football-reporter/core": "workspace:*",
+    "@football-reporter/database": "workspace:*",
+    "@football-reporter/news-sources": "workspace:*",
+    "@football-reporter/queue": "workspace:*",
+    "@football-reporter/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "@football-reporter/tsconfig": "workspace:*"
+  }
+}

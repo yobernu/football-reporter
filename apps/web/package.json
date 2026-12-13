@@ -1,0 +1,16 @@
+{
+  "name": "@football-reporter/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@football-reporter/core": "workspace:*",
+    "@football-reporter/eden": "workspace:*"
+  },
+  "devDependencies": {
+    "@football-reporter/tsconfig": "workspace:*"
+  }
+}

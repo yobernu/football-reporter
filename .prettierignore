@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+docs/prd.md
+docs/srs.md
+dist/
+.next/
+.nx/
+coverage/

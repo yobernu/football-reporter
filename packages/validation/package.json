@@ -1,0 +1,16 @@
+{
+  "name": "@football-reporter/validation",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@football-reporter/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@football-reporter/tsconfig": "workspace:*"
+  }
+}
