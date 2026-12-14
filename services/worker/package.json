@@ -4,16 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "bun --watch src/main.ts",
+    "start": "bun src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@football-reporter/ai": "workspace:*",
     "@football-reporter/core": "workspace:*",
-    "@football-reporter/database": "workspace:*",
-    "@football-reporter/news-sources": "workspace:*",
-    "@football-reporter/queue": "workspace:*",
-    "@football-reporter/validation": "workspace:*"
+    "bullmq": "^5.71.0"
   },
   "devDependencies": {
     "@football-reporter/tsconfig": "workspace:*"

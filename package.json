@@ -10,6 +10,8 @@
   "scripts": {
     "docker:up": "docker compose -f infra/docker-compose.yml up -d",
     "docker:down": "docker compose -f infra/docker-compose.yml down",
+    "dev": "nx run-many -t dev --parallel=3",
+    "start:all": "pnpm docker:up && pnpm dev",
     "dev:api": "bun --watch services/api/src/main.ts",
     "dev:worker": "bun --watch services/worker/src/main.ts",
     "dev:web": "pnpm --filter @football-reporter/web dev",

@@ -29,6 +29,9 @@
     "test": {
       "inputs": ["default", "^production"],
       "cache": true
+    },
+    "dev": {
+      "cache": false
     }
   }
 }

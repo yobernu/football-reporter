@@ -5,3 +5,6 @@ packages:
 
 allowBuilds:
   nx: true
+  msgpackr-extract: false
+  sharp: false
+  unrs-resolver: false

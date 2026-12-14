@@ -4,13 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "next dev -p 31302",
+    "build": "next build",
+    "start": "next start -p 31302",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@football-reporter/core": "workspace:*",
-    "@football-reporter/eden": "workspace:*"
+    "@football-reporter/eden": "workspace:*",
+    "@tanstack/react-query": "^5.90.0",
+    "next": "^16.2.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
   },
   "devDependencies": {
-    "@football-reporter/tsconfig": "workspace:*"
+    "@football-reporter/tsconfig": "workspace:*",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0"
   }
 }
