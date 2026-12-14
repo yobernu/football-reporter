@@ -1,4 +1,8 @@
 {
   "extends": "../tsconfig/base.json",
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "__tests__/**/*.ts"],
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "types": ["node", "vitest/globals"],
+  },
 }

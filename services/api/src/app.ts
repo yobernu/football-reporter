@@ -1,16 +1,101 @@
-import { APP_NAME, BIG_SIX_CLUBS, utcNowIso } from "@football-reporter/core";
+import { APP_NAME } from "@football-reporter/core";
+import { createDb, type Database } from "@football-reporter/database";
+import { QUEUE_NAMES, type SourceCollectPayload, createQueue } from "@football-reporter/queue";
 import { Elysia } from "elysia";
+import { createAuth } from "./auth";
+import { applyCorsHeadersToResponse, buildCorsHeaders } from "./middleware/cors";
+import { formatApiError } from "./middleware/error-handler";
+import { createRateLimiter } from "./middleware/rate-limit";
+import type { SourceCollectEnqueuer } from "./modules/sources.module";
+import { createAdminAuthRoutes } from "./routes/admin/auth";
+import { createAdminNewsRoutes } from "./routes/admin/news-items";
+import { createAdminSourceRoutes } from "./routes/admin/sources";
+import { createAdminTeamRoutes } from "./routes/admin/teams";
+import { createPublicRoutes } from "./routes/public/index";
 
-/** Root Elysia application for the Football Reporter HTTP API. */
-export const app = new Elysia({ prefix: "/api/v1" })
-  .get("/health", () => ({
-    status: "ok" as const,
-    service: "api" as const,
-    app: APP_NAME,
-    timestamp: utcNowIso(),
-  }))
-  .get("/teams", () => ({
-    teams: BIG_SIX_CLUBS,
-  }));
+export interface ApiAppDependencies {
+  db?: Database;
+  sourceCollectEnqueuer?: SourceCollectEnqueuer;
+  allowLocalhostSources?: boolean;
+}
 
+function createBullMqEnqueuer(): SourceCollectEnqueuer {
+  const queue = createQueue<SourceCollectPayload>(QUEUE_NAMES.SOURCE_COLLECT);
+  return {
+    async enqueue(payload) {
+      await queue.add("collect", payload, {
+        jobId: payload.processingJobId ?? `collect:${payload.sourceId}:${Date.now()}`,
+      });
+    },
+  };
+}
+
+/** Creates the configured Elysia API application with optional DI for integration tests. */
+export function createApiApp(deps: ApiAppDependencies = {}) {
+  const db = deps.db ?? createDb().db;
+  const auth = createAuth(db);
+  const enqueuer = deps.sourceCollectEnqueuer ?? createBullMqEnqueuer();
+  const loginLimiter = createRateLimiter({ maxRequests: 15, windowMs: 60_000 });
+
+  return new Elysia()
+    .derive(({ request }) => ({
+      requestId: request.headers.get("x-request-id") ?? crypto.randomUUID(),
+    }))
+    .onBeforeHandle(({ request, set, requestId }) => {
+      const cors = buildCorsHeaders(request.headers.get("origin"));
+      for (const [key, value] of Object.entries(cors)) {
+        set.headers[key] = value;
+      }
+      set.headers["x-request-id"] = requestId;
+    })
+    .mapResponse(({ response, request }) => {
+      if (response instanceof Response) {
+        return applyCorsHeadersToResponse(response, request.headers.get("origin"));
+      }
+      return response as Response | undefined;
+    })
+    .onError(({ error, code, set, request, requestId }) => {
+      const cors = buildCorsHeaders(request.headers.get("origin"));
+      for (const [key, value] of Object.entries(cors)) {
+        set.headers[key] = value;
+      }
+      const resolvedRequestId =
+        requestId ?? request.headers.get("x-request-id") ?? crypto.randomUUID();
+      set.headers["x-request-id"] = resolvedRequestId;
+      const formatted = formatApiError(error, resolvedRequestId, String(code));
+      set.status = formatted.status;
+      return formatted.body;
+    })
+    .options("/*", ({ request }) => {
+      return new Response(null, {
+        status: 204,
+        headers: buildCorsHeaders(request.headers.get("origin")),
+      });
+    })
+    .get("/", () => ({
+      name: APP_NAME,
+      service: "api",
+      status: "ok",
+      endpoints: {
+        health: "/api/v1/health",
+        teams: "/api/v1/teams",
+        categories: "/api/v1/categories",
+      },
+    }))
+    .all("/api/auth/*", ({ request }) => auth.handler(request))
+    .group("/api/v1", (group) =>
+      group
+        .use(createPublicRoutes(db))
+        .use(createAdminAuthRoutes(auth, loginLimiter))
+        .use(createAdminTeamRoutes(db, auth))
+        .use(
+          createAdminSourceRoutes(db, auth, enqueuer, {
+            allowLocalhostSources: deps.allowLocalhostSources,
+          }),
+        )
+        .use(createAdminNewsRoutes(db, auth)),
+    );
+}
+
+export const app = createApiApp();
 export type ApiApp = typeof app;

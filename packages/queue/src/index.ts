@@ -1,0 +1,74 @@
+import { Queue, Worker, type JobsOptions, type Processor } from "bullmq";
+import { z } from "zod";
+
+export const QUEUE_NAMES = {
+  SOURCE_COLLECT: "source-collect",
+  NEWS_NORMALIZE: "news-normalize",
+  NEWS_DEDUPLICATE: "news-deduplicate",
+  NEWS_CLASSIFY: "news-classify",
+  STORY_MATCH: "story-match",
+  STORY_EVALUATE_EVIDENCE: "story-evaluate-evidence",
+  REPORT_GENERATE: "report-generate",
+  REPORT_VALIDATE: "report-validate",
+  REPORT_PUBLISH: "report-publish",
+  REPORT_RECHECK: "report-recheck",
+  REPORT_CORRECT: "report-correct",
+} as const;
+
+export const sourceCollectPayloadSchema = z.object({
+  sourceId: z.string().uuid(),
+  triggeredBy: z.enum(["scheduler", "manual"]).default("scheduler"),
+  processingJobId: z.string().uuid().optional(),
+});
+export type SourceCollectPayload = z.infer<typeof sourceCollectPayloadSchema>;
+
+export const newsItemJobPayloadSchema = z.object({
+  newsItemId: z.string().uuid(),
+  processingJobId: z.string().uuid().optional(),
+});
+export type NewsItemJobPayload = z.infer<typeof newsItemJobPayloadSchema>;
+
+export interface RedisConnectionOptions {
+  host: string;
+  port: number;
+  password?: string;
+}
+
+export function getRedisConnection(
+  redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379",
+): RedisConnectionOptions {
+  const parsed = new URL(redisUrl);
+  return {
+    host: parsed.hostname,
+    port: Number(parsed.port || 6379),
+    ...(parsed.password ? { password: parsed.password } : {}),
+  };
+}
+
+export const DEFAULT_JOB_OPTIONS: JobsOptions = {
+  attempts: 3,
+  backoff: {
+    type: "exponential",
+    delay: 5_000,
+  },
+  removeOnComplete: { count: 200 },
+  removeOnFail: { count: 500 },
+};
+
+export function createQueue<TData>(name: string, connection = getRedisConnection()): Queue<TData> {
+  return new Queue<TData>(name, {
+    connection,
+    defaultJobOptions: DEFAULT_JOB_OPTIONS,
+  });
+}
+
+export function createWorker<TData>(
+  name: string,
+  processor: Processor<TData>,
+  options: { concurrency?: number; connection?: RedisConnectionOptions } = {},
+): Worker<TData> {
+  return new Worker<TData>(name, processor, {
+    connection: options.connection ?? getRedisConnection(),
+    concurrency: options.concurrency ?? 3,
+  });
+}

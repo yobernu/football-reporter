@@ -5,6 +5,7 @@ packages:
 
 allowBuilds:
   nx: true
+  esbuild: true
   msgpackr-extract: false
   sharp: false
   unrs-resolver: false

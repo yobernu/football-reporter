@@ -3,10 +3,24 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/migrate.ts",
+    "db:seed": "bun src/seed.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
   "dependencies": {
-    "@football-reporter/core": "workspace:*"
+    "@football-reporter/core": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "postgres": "^3.4.5"
   },
   "devDependencies": {
-    "@football-reporter/tsconfig": "workspace:*"
+    "@football-reporter/tsconfig": "workspace:*",
+    "drizzle-kit": "^0.31.10"
   }
 }

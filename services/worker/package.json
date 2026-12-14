@@ -11,7 +11,11 @@
   },
   "dependencies": {
     "@football-reporter/core": "workspace:*",
-    "bullmq": "^5.71.0"
+    "@football-reporter/database": "workspace:*",
+    "@football-reporter/news-sources": "workspace:*",
+    "@football-reporter/queue": "workspace:*",
+    "bullmq": "^5.71.0",
+    "zod": "^4.3.0"
   },
   "devDependencies": {
     "@football-reporter/tsconfig": "workspace:*"

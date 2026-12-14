@@ -11,6 +11,10 @@
   },
   "dependencies": {
     "@football-reporter/core": "workspace:*",
+    "@football-reporter/database": "workspace:*",
+    "@football-reporter/news-sources": "workspace:*",
+    "@football-reporter/queue": "workspace:*",
+    "better-auth": "^1.5.0",
     "elysia": "^1.4.0",
     "zod": "^4.3.0"
   },
