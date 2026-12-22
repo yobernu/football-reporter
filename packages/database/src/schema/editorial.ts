@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -117,6 +118,11 @@ export const reports = pgTable(
   (table) => [
     index("reports_story_idx").on(table.storyId),
     index("reports_status_idx").on(table.editorialStatus, table.publicationStatus),
+    // Full-text search over published articles (FR-WEB-010).
+    index("reports_search_idx").using(
+      "gin",
+      sql`to_tsvector('english', ${table.title} || ' ' || ${table.summary} || ' ' || ${table.body})`,
+    ),
   ],
 );
 
@@ -149,6 +155,9 @@ export const reportRevisions = pgTable(
     summary: text("summary").notNull(),
     body: text("body").notNull(),
     revisionReason: text("revision_reason").notNull(),
+    // "edit" is pre-publication and stays internal; "correction" and "retraction"
+    // happen after publication and are disclosed to readers (FR-CORRECT-006).
+    revisionType: text("revision_type").notNull().default("edit"),
     editedBy: text("edited_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

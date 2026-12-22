@@ -61,3 +61,12 @@ export const CONFIRMATION_STATUSES = [
   "disputed",
 ] as const;
 export type ConfirmationStatus = (typeof CONFIRMATION_STATUSES)[number];
+
+/**
+ * V1 publishes to the website only. The platform column and the
+ * `UNIQUE(report_id, platform)` constraint keep the model extensible without
+ * implementing social integrations.
+ */
+export const WEBSITE_PLATFORM = "website";
+export const PUBLICATION_PLATFORMS = [WEBSITE_PLATFORM] as const;
+export type PublicationPlatform = (typeof PUBLICATION_PLATFORMS)[number];

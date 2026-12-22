@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ReportPublishingPanel } from "../../../../../features/admin/ReportPublishingPanel";
 import { verificationBadgeClass } from "../../../../../features/admin/verification";
 import { apiFetch } from "../../../../../lib/api-client";
 
@@ -61,6 +62,7 @@ interface ReportDetailResponse {
     id: string;
     title: string;
     revisionReason: string;
+    revisionType: string;
     editedBy: string;
     createdAt: string;
   }>;
@@ -400,6 +402,15 @@ export default function AdminReportDetailPage() {
         </div>
       </section>
 
+      <ReportPublishingPanel
+        reportId={report.id}
+        editorialStatus={report.editorialStatus}
+        publicationStatus={report.publicationStatus}
+        approvable={validation.approvable}
+        currentBody={report.body}
+        onDone={refresh}
+      />
+
       {revisions.length > 0 ? (
         <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">
@@ -411,7 +422,12 @@ export default function AdminReportDetailPage() {
                 key={revision.id}
                 className="border-l-2 border-zinc-200 pl-3 dark:border-zinc-700"
               >
-                <p className="text-xs text-zinc-500">{revision.createdAt}</p>
+                <p className="text-xs text-zinc-500">
+                  {revision.createdAt}
+                  <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 font-mono dark:bg-zinc-800">
+                    {revision.revisionType}
+                  </span>
+                </p>
                 <p>{revision.revisionReason}</p>
                 <p className="text-xs text-zinc-500">Previous headline: {revision.title}</p>
               </li>

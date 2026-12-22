@@ -1,0 +1,2 @@
+ALTER TABLE "report_revisions" ADD COLUMN "revision_type" text DEFAULT 'edit' NOT NULL;--> statement-breakpoint
+CREATE INDEX "reports_search_idx" ON "reports" USING gin (to_tsvector('english', "title" || ' ' || "summary" || ' ' || "body"));

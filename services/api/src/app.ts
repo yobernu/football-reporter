@@ -1,14 +1,22 @@
 import { APP_NAME } from "@football-reporter/core";
 import { createDb, type Database } from "@football-reporter/database";
-import { QUEUE_NAMES, type SourceCollectPayload, createQueue } from "@football-reporter/queue";
+import {
+  QUEUE_NAMES,
+  type ReportCorrectPayload,
+  type ReportPublishPayload,
+  type SourceCollectPayload,
+  createQueue,
+} from "@football-reporter/queue";
 import { Elysia } from "elysia";
 import { createAuth } from "./auth";
 import { applyCorsHeadersToResponse, buildCorsHeaders } from "./middleware/cors";
 import { formatApiError } from "./middleware/error-handler";
 import { createRateLimiter } from "./middleware/rate-limit";
+import type { ReportPublishEnqueuer } from "./modules/publishing.module";
 import type { SourceCollectEnqueuer } from "./modules/sources.module";
 import { createAdminAuthRoutes } from "./routes/admin/auth";
 import { createAdminNewsRoutes } from "./routes/admin/news-items";
+import { createAdminPublishingRoutes } from "./routes/admin/publishing";
 import { createAdminReportRoutes } from "./routes/admin/reports";
 import { createAdminSourceRoutes } from "./routes/admin/sources";
 import { createAdminStoryRoutes } from "./routes/admin/stories";
@@ -18,6 +26,7 @@ import { createPublicRoutes } from "./routes/public/index";
 export interface ApiAppDependencies {
   db?: Database;
   sourceCollectEnqueuer?: SourceCollectEnqueuer;
+  reportPublishEnqueuer?: ReportPublishEnqueuer;
   allowLocalhostSources?: boolean;
 }
 
@@ -32,11 +41,29 @@ function createBullMqEnqueuer(): SourceCollectEnqueuer {
   };
 }
 
+function createBullMqReportEnqueuer(): ReportPublishEnqueuer {
+  const publishQueue = createQueue<ReportPublishPayload>(QUEUE_NAMES.REPORT_PUBLISH);
+  const correctQueue = createQueue<ReportCorrectPayload>(QUEUE_NAMES.REPORT_CORRECT);
+  return {
+    async enqueuePublish(payload) {
+      await publishQueue.add("publish", payload, {
+        jobId: `report-publish:${payload.reportId}:${Date.now()}`,
+      });
+    },
+    async enqueueCorrection(payload) {
+      await correctQueue.add("correct", payload, {
+        jobId: `report-correct:${payload.reportId}:${Date.now()}`,
+      });
+    },
+  };
+}
+
 /** Creates the configured Elysia API application with optional DI for integration tests. */
 export function createApiApp(deps: ApiAppDependencies = {}) {
   const db = deps.db ?? createDb().db;
   const auth = createAuth(db);
   const enqueuer = deps.sourceCollectEnqueuer ?? createBullMqEnqueuer();
+  const reportEnqueuer = deps.reportPublishEnqueuer ?? createBullMqReportEnqueuer();
   const loginLimiter = createRateLimiter({ maxRequests: 15, windowMs: 60_000 });
 
   return new Elysia()
@@ -97,7 +124,8 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
         )
         .use(createAdminNewsRoutes(db, auth))
         .use(createAdminStoryRoutes(db, auth))
-        .use(createAdminReportRoutes(db, auth)),
+        .use(createAdminReportRoutes(db, auth))
+        .use(createAdminPublishingRoutes(db, auth, reportEnqueuer)),
     );
 }
 

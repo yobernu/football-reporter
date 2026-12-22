@@ -4,13 +4,17 @@ import { createDefaultSourceProviders } from "@football-reporter/news-sources";
 import {
   QUEUE_NAMES,
   type NewsItemJobPayload,
+  type ReportCorrectPayload,
   type ReportJobPayload,
+  type ReportPublishPayload,
   type SourceCollectPayload,
   type StoryJobPayload,
   createQueue,
   createWorker,
   newsItemJobPayloadSchema,
+  reportCorrectPayloadSchema,
   reportJobPayloadSchema,
+  reportPublishPayloadSchema,
   sourceCollectPayloadSchema,
   storyJobPayloadSchema,
 } from "@football-reporter/queue";
@@ -18,9 +22,11 @@ import { classifyNewsItemById } from "./jobs/classify-news-item";
 import { collectSourceOnce } from "./jobs/collect-source";
 import { deduplicateNewsItemById } from "./jobs/deduplicate-news-item";
 import { evaluateStoryEvidence } from "./jobs/evaluate-story-evidence";
+import { correctReportById } from "./jobs/correct-report";
 import { generateReportForStory } from "./jobs/generate-report";
 import { matchNewsItemToStory } from "./jobs/match-story";
 import { normalizeNewsItemById } from "./jobs/normalize-news-item";
+import { publishReportById } from "./jobs/publish-report";
 import { findDueSources } from "./jobs/schedule-sources";
 import { recheckReportById, validateReportById } from "./jobs/validate-report";
 
@@ -39,6 +45,8 @@ const storyEvidenceQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.STORY_EVALUA
 const reportGenerateQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.REPORT_GENERATE);
 const reportValidateQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_VALIDATE);
 const reportRecheckQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_RECHECK);
+const reportPublishQueue = createQueue<ReportPublishPayload>(QUEUE_NAMES.REPORT_PUBLISH);
+const reportCorrectQueue = createQueue<ReportCorrectPayload>(QUEUE_NAMES.REPORT_CORRECT);
 
 const collectWorker = createWorker<SourceCollectPayload>(
   QUEUE_NAMES.SOURCE_COLLECT,
@@ -182,6 +190,17 @@ const reportValidateWorker = createWorker<ReportJobPayload>(
   async (job) => {
     const payload = reportJobPayloadSchema.parse(job.data);
     const result = await validateReportById(db, payload.reportId, { aiProvider });
+
+    // Only a report that cleared every rule reaches the publisher; everything else waits
+    // in the review queue for a human (BR-001).
+    if (result.editorialStatus === "APPROVED" && result.validation.autoPublishEligible) {
+      await reportPublishQueue.add(
+        "publish",
+        { reportId: payload.reportId, trigger: "automatic" },
+        { jobId: `report-publish:${payload.reportId}` },
+      );
+    }
+
     return {
       reportId: result.reportId,
       editorialStatus: result.editorialStatus,
@@ -189,6 +208,31 @@ const reportValidateWorker = createWorker<ReportJobPayload>(
     };
   },
   { concurrency: 2 },
+);
+
+const reportPublishWorker = createWorker<ReportPublishPayload>(
+  QUEUE_NAMES.REPORT_PUBLISH,
+  async (job) => {
+    const payload = reportPublishPayloadSchema.parse(job.data);
+    return publishReportById(db, payload.reportId, { trigger: payload.trigger });
+  },
+  { concurrency: 2 },
+);
+
+const reportCorrectWorker = createWorker<ReportCorrectPayload>(
+  QUEUE_NAMES.REPORT_CORRECT,
+  async (job) => {
+    const payload = reportCorrectPayloadSchema.parse(job.data);
+    return correctReportById(db, {
+      reportId: payload.reportId,
+      editedBy: payload.editedBy,
+      correctionReason: payload.correctionReason,
+      title: payload.title,
+      summary: payload.summary,
+      body: payload.body,
+    });
+  },
+  { concurrency: 1 },
 );
 
 const reportRecheckWorker = createWorker<ReportJobPayload>(
@@ -210,6 +254,8 @@ const workers = [
   ["report.generate", reportGenerateWorker],
   ["report.validate", reportValidateWorker],
   ["report.recheck", reportRecheckWorker],
+  ["report.publish", reportPublishWorker],
+  ["report.correct", reportCorrectWorker],
 ] as const;
 
 for (const [name, worker] of workers) {
@@ -255,7 +301,7 @@ console.info(
     level: "info",
     service: "worker",
     aiProvider: aiProvider ? aiProvider.modelName : "none (deterministic fallback)",
-    msg: "Collection, classification, story, evidence, and report generation/validation workers ready",
+    msg: "Collection, classification, story, evidence, report, and publishing workers ready",
   }),
 );
 
@@ -276,6 +322,8 @@ const shutdown = async () => {
     reportGenerateQueue.close(),
     reportValidateQueue.close(),
     reportRecheckQueue.close(),
+    reportPublishQueue.close(),
+    reportCorrectQueue.close(),
   ]);
   await pgClient.end();
   process.exit(0);

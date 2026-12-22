@@ -238,9 +238,15 @@ describe("Phase 4 admin reports review queue API", () => {
   });
 
   it("never exposes reports or drafts on public routes", async () => {
-    for (const path of ["/api/v1/reports", `/api/v1/reports/${goodReportId}`, "/api/v1/articles"]) {
+    // The admin review queue has no public mirror at all.
+    for (const path of ["/api/v1/reports", `/api/v1/reports/${goodReportId}`]) {
       expect((await request(path)).status).toBe(404);
     }
+
+    // The public articles listing exists (Phase 5), but a report still in review is not in it.
+    const listing = await request("/api/v1/articles?pageSize=50");
+    expect(listing.status).toBe(200);
+    expect(await listing.text()).not.toContain(goodReportId);
   });
 
   it("lists the review queue with source counts", async () => {

@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/admin/news", label: "Incoming News" },
   { href: "/admin/stories", label: "Stories" },
   { href: "/admin/reports", label: "Reports Review" },
+  { href: "/admin/policies", label: "Editorial Policies" },
   { href: "/admin/sources", label: "Sources" },
   { href: "/admin/teams", label: "Teams" },
 ];

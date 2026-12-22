@@ -40,6 +40,24 @@ export const reportJobPayloadSchema = z.object({
 });
 export type ReportJobPayload = z.infer<typeof reportJobPayloadSchema>;
 
+export const reportPublishPayloadSchema = z.object({
+  reportId: z.string().uuid(),
+  trigger: z.enum(["automatic", "manual"]).default("automatic"),
+  processingJobId: z.string().uuid().optional(),
+});
+export type ReportPublishPayload = z.infer<typeof reportPublishPayloadSchema>;
+
+export const reportCorrectPayloadSchema = z.object({
+  reportId: z.string().uuid(),
+  editedBy: z.string().min(1),
+  correctionReason: z.string().min(3).max(500),
+  title: z.string().min(1).max(200).optional(),
+  summary: z.string().min(1).max(500).optional(),
+  body: z.string().min(1).max(20_000).optional(),
+  processingJobId: z.string().uuid().optional(),
+});
+export type ReportCorrectPayload = z.infer<typeof reportCorrectPayloadSchema>;
+
 export interface RedisConnectionOptions {
   host: string;
   port: number;

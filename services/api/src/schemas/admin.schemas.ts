@@ -1,4 +1,8 @@
-import { reliabilityLevelSchema, sourceTypeSchema } from "@football-reporter/core";
+import {
+  evidenceLevelSchema,
+  reliabilityLevelSchema,
+  sourceTypeSchema,
+} from "@football-reporter/core";
 import { z } from "zod";
 
 export const loginSchema = z.object({
@@ -89,5 +93,33 @@ export const updateReportSchema = z
   );
 
 export const rejectReportSchema = z.object({
+  reason: z.string().min(3).max(500),
+});
+
+export const updatePolicySchema = z.object({
+  minimumEvidenceLevel: evidenceLevelSchema.optional(),
+  automaticPublishEnabled: z.boolean().optional(),
+  requiresManualReview: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const killSwitchSchema = z.object({
+  engaged: z.boolean(),
+  reason: z.string().min(3).max(300),
+});
+
+export const correctReportSchema = z
+  .object({
+    correctionReason: z.string().min(3).max(500),
+    title: z.string().min(20).max(200).optional(),
+    summary: z.string().min(50).max(500).optional(),
+    body: z.string().min(300).max(20_000).optional(),
+  })
+  .refine(
+    (value) => value.title !== undefined || value.summary !== undefined || value.body !== undefined,
+    { message: "A correction must change the title, summary, or body" },
+  );
+
+export const retractReportSchema = z.object({
   reason: z.string().min(3).max(500),
 });
