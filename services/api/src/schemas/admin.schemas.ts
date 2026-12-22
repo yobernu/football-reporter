@@ -123,3 +123,10 @@ export const correctReportSchema = z
 export const retractReportSchema = z.object({
   reason: z.string().min(3).max(500),
 });
+
+export const processingJobsQuerySchema = z.object({
+  status: z.enum(["PENDING", "RUNNING", "SUCCESS", "FAILED"]).optional(),
+  jobType: z.string().max(60).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+});

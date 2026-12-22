@@ -343,6 +343,46 @@ function checkOriginality(
   return findings;
 }
 
+/**
+ * NFR-SEC-009: generated text is plain text. A model that emits markup, a script tag, an
+ * embedded URL scheme or a markdown link is producing something the renderer never asked
+ * for, so the draft is refused rather than stripped — silently editing model output would
+ * hide the fact that it went off-format.
+ */
+const MARKUP_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /<[a-z/!][^>]*>/i, label: "an HTML tag" },
+  { pattern: /&(?:#x?[\da-f]+|[a-z]+);/i, label: "an HTML entity" },
+  { pattern: /\b(?:javascript|data|vbscript):/i, label: "a script or data URL" },
+  { pattern: /\[[^\]]+]\([^)]+\)/, label: "a markdown link" },
+];
+
+function checkMarkup(draft: ReportDraft): ValidationFinding[] {
+  const findings: ValidationFinding[] = [];
+
+  for (const [field, value] of [
+    ["title", draft.title],
+    ["summary", draft.summary],
+    ["body", draft.body],
+  ] as const) {
+    for (const { pattern, label } of MARKUP_PATTERNS) {
+      const match = pattern.exec(value ?? "");
+      if (match) {
+        findings.push(
+          finding(
+            "UNSAFE_MARKUP",
+            "error",
+            `The ${field} contains ${label}; generated text must be plain text.`,
+            match[0],
+          ),
+        );
+        break;
+      }
+    }
+  }
+
+  return findings;
+}
+
 function checkDuplicates(
   draft: ReportDraft,
   context: ReportValidationContext,
@@ -456,6 +496,7 @@ export function runReportValidationRules(
     ...checkConfirmationConsistency(draft, confirmationCeiling),
     ...checkRumorWording(draft, confirmationCeiling),
     ...checkOriginality(draft, context),
+    ...checkMarkup(draft),
     ...checkDuplicates(draft, context),
     ...checkPolicy(context),
     ...extraFindings,

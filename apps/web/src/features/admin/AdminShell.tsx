@@ -23,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/admin/policies", label: "Editorial Policies" },
   { href: "/admin/sources", label: "Sources" },
   { href: "/admin/teams", label: "Teams" },
+  { href: "/admin/operations", label: "Jobs & Operations" },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {

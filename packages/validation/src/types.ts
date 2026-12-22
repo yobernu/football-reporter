@@ -27,6 +27,7 @@ export const VALIDATION_CODES = [
   "POLICY_KILL_SWITCH",
   "STORY_BLOCKED",
   "AI_REVIEW_FAILED",
+  "UNSAFE_MARKUP",
 ] as const;
 
 export type ValidationCode = (typeof VALIDATION_CODES)[number];
@@ -44,6 +45,7 @@ export const NON_OVERRIDABLE_CODES: ReadonlySet<ValidationCode> = new Set([
   "CONFIRMATION_OVERSTATED",
   "RUMOR_WORDED_AS_CONFIRMED",
   "COPIED_SOURCE_TEXT",
+  "UNSAFE_MARKUP",
 ]);
 
 export interface ValidationFinding {

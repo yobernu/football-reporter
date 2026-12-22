@@ -18,6 +18,8 @@ export interface CollectSourceResult {
   notModified: boolean;
   itemsFound: number;
   itemsCreated: number;
+  /** Items in this batch that could not be normalized or stored; see FR-OPS-008. */
+  itemsSkipped: number;
   createdNewsItemIds: string[];
 }
 
@@ -35,6 +37,7 @@ export async function collectSourceOnce(
       notModified: false,
       itemsFound: 0,
       itemsCreated: 0,
+      itemsSkipped: 0,
       createdNewsItemIds: [],
     };
   }
@@ -95,37 +98,56 @@ export async function collectSourceOnce(
         notModified: true,
         itemsFound: 0,
         itemsCreated: 0,
+        itemsSkipped: 0,
         createdNewsItemIds: [],
       };
     }
 
     const createdNewsItemIds: string[] = [];
+    const skippedItems: string[] = [];
 
     for (const rawItem of result.items) {
-      const normalized = normalizeFetchedItem(sourceId, rawItem, completedAt);
-      const inserted = await db
-        .insert(newsItems)
-        .values({
-          sourceId: normalized.sourceId,
-          externalId: normalized.externalId,
-          originalUrl: normalized.originalUrl,
-          canonicalUrl: normalized.canonicalUrl,
-          originalTitle: normalized.originalTitle,
-          description: normalized.description,
-          permittedExcerpt: normalized.permittedExcerpt,
-          author: normalized.author,
-          publishedAt: normalized.publishedAt,
-          collectedAt: normalized.collectedAt,
-          contentHash: normalized.contentHash,
-          normalizedContentHash: normalized.normalizedContentHash,
-          sourceMetadata: normalized.sourceMetadata,
-          processingStatus: "COLLECTED",
-        })
-        .onConflictDoNothing()
-        .returning({ id: newsItems.id });
+      // One unusable entry — a malformed link, an oversized field — must not cost the
+      // operator the rest of the batch (FR-OPS-008).
+      try {
+        const normalized = normalizeFetchedItem(sourceId, rawItem, completedAt);
+        const inserted = await db
+          .insert(newsItems)
+          .values({
+            sourceId: normalized.sourceId,
+            externalId: normalized.externalId,
+            originalUrl: normalized.originalUrl,
+            canonicalUrl: normalized.canonicalUrl,
+            originalTitle: normalized.originalTitle,
+            description: normalized.description,
+            permittedExcerpt: normalized.permittedExcerpt,
+            author: normalized.author,
+            publishedAt: normalized.publishedAt,
+            collectedAt: normalized.collectedAt,
+            contentHash: normalized.contentHash,
+            normalizedContentHash: normalized.normalizedContentHash,
+            sourceMetadata: normalized.sourceMetadata,
+            processingStatus: "COLLECTED",
+          })
+          .onConflictDoNothing()
+          .returning({ id: newsItems.id });
 
-      if (inserted[0]?.id) {
-        createdNewsItemIds.push(inserted[0].id);
+        if (inserted[0]?.id) {
+          createdNewsItemIds.push(inserted[0].id);
+        }
+      } catch (itemError) {
+        const reason = itemError instanceof Error ? itemError.message : String(itemError);
+        skippedItems.push(`${rawItem.originalUrl}: ${reason}`);
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            service: "worker",
+            job: "source.collect",
+            sourceId,
+            originalUrl: rawItem.originalUrl,
+            msg: `Skipped an unusable feed item: ${reason}`,
+          }),
+        );
       }
     }
 
@@ -143,11 +165,18 @@ export async function collectSourceOnce(
       await db
         .update(sourceFetchLogs)
         .set({
-          status: "SUCCESS",
+          status: skippedItems.length > 0 ? "PARTIAL" : "SUCCESS",
           completedAt,
           httpStatus: result.httpStatus ?? 200,
           itemsFound: result.items.length,
           itemsCreated: createdNewsItemIds.length,
+          errorMessage:
+            skippedItems.length > 0
+              ? `Skipped ${skippedItems.length} of ${result.items.length} items: ${skippedItems.join("; ")}`.slice(
+                  0,
+                  1000,
+                )
+              : null,
         })
         .where(eq(sourceFetchLogs.id, logRow.id));
     }
@@ -164,6 +193,7 @@ export async function collectSourceOnce(
       notModified: false,
       itemsFound: result.items.length,
       itemsCreated: createdNewsItemIds.length,
+      itemsSkipped: skippedItems.length,
       createdNewsItemIds,
     };
   } catch (error) {

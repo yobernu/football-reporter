@@ -16,6 +16,7 @@ import type { ReportPublishEnqueuer } from "./modules/publishing.module";
 import type { SourceCollectEnqueuer } from "./modules/sources.module";
 import { createAdminAuthRoutes } from "./routes/admin/auth";
 import { createAdminNewsRoutes } from "./routes/admin/news-items";
+import { createAdminOperationsRoutes } from "./routes/admin/operations";
 import { createAdminPublishingRoutes } from "./routes/admin/publishing";
 import { createAdminReportRoutes } from "./routes/admin/reports";
 import { createAdminSourceRoutes } from "./routes/admin/sources";
@@ -123,6 +124,7 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
           }),
         )
         .use(createAdminNewsRoutes(db, auth))
+        .use(createAdminOperationsRoutes(db, auth, enqueuer))
         .use(createAdminStoryRoutes(db, auth))
         .use(createAdminReportRoutes(db, auth))
         .use(createAdminPublishingRoutes(db, auth, reportEnqueuer)),

@@ -1,5 +1,6 @@
 export * from "./normalize";
 export * from "./rest-provider";
+export * from "./sanitize";
 export * from "./rss-provider";
 export * from "./types";
 

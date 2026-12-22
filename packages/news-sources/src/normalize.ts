@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { ValidationError, clampExcerpt, utcNow } from "@football-reporter/core";
+import { sanitizeFeedText } from "./sanitize";
 import type { NormalizedNewsItem, RawFetchedItem } from "./types";
 
 const TRACKING_QUERY_PARAMS = new Set([
@@ -103,8 +104,14 @@ export function normalizeFetchedItem(
   collectedAt = utcNow(),
 ): NormalizedNewsItem {
   const canonicalUrl = canonicalizeUrl(raw.originalUrl);
-  const originalTitle = clampExcerpt(raw.title, 300);
-  const permittedExcerpt = clampExcerpt(raw.description ?? raw.title, 500);
+
+  // Feed values are untrusted: strip markup before anything is stored, shown, or prompted with.
+  const safeTitle = sanitizeFeedText(raw.title);
+  const safeDescription = sanitizeFeedText(raw.description);
+  const safeAuthor = sanitizeFeedText(raw.author);
+
+  const originalTitle = clampExcerpt(safeTitle, 300);
+  const permittedExcerpt = clampExcerpt(safeDescription || safeTitle, 500);
   const contentHash = computeContentHash(originalTitle, permittedExcerpt, canonicalUrl);
   const normalizedContentHash = computeNormalizedContentHash(originalTitle, permittedExcerpt);
 
@@ -114,9 +121,9 @@ export function normalizeFetchedItem(
     originalUrl: raw.originalUrl.trim(),
     canonicalUrl,
     originalTitle,
-    description: raw.description ? clampExcerpt(raw.description, 500) : null,
+    description: safeDescription ? clampExcerpt(safeDescription, 500) : null,
     permittedExcerpt,
-    author: raw.author ? clampExcerpt(raw.author, 150) : null,
+    author: safeAuthor ? clampExcerpt(safeAuthor, 150) : null,
     publishedAt: raw.publishedAt,
     collectedAt,
     contentHash,

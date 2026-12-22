@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgres://postgres:postgres@localhost:5432/football_reporter_test
+  REDIS_URL: redis://localhost:6379
+  # Tests must never reach a real model. No provider key is set, so the pipeline runs on its
+  # deterministic fallback path and every AI test uses a stub provider.
+  AI_PRIMARY_PROVIDER: ""
+  BETTER_AUTH_SECRET: ci-only-secret-value-at-least-32-characters
+
+jobs:
+  quality:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: football_reporter_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d football_reporter_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm exec oxfmt --check .
+
+      - name: Lint
+        run: pnpm exec oxlint .
+
+      - name: Typecheck
+        run: pnpm exec nx run-many -t typecheck
+
+      - name: Apply migrations
+        run: pnpm db:migrate
+
+      - name: Migration drift check
+        run: pnpm --filter @football-reporter/database exec drizzle-kit check
+
+      - name: Seed reference data
+        run: pnpm db:seed
+
+      # The API and worker suites are integration tests against the same database, so
+      # projects run one at a time here just as test files do inside each project.
+      - name: Test
+        run: pnpm exec nx run-many -t test --parallel=1
+
+      - name: Build web
+        run: pnpm --filter @football-reporter/web build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3000
+          NEXT_PUBLIC_SITE_URL: http://localhost:31302
+
+  containers:
+    name: Container build smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile.api
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile.worker
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/Dockerfile.web
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

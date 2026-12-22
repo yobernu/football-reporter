@@ -373,3 +373,73 @@ describe("override policy", () => {
     expect(NON_OVERRIDABLE_CODES.has("AI_REVIEW_FAILED")).toBe(false);
   });
 });
+
+describe("markup in generated text (NFR-SEC-009)", () => {
+  it("refuses a draft whose body contains an HTML tag", () => {
+    const result = runReportValidationRules(
+      context(),
+      draft({
+        body: `Arsenal are said to be holding discussions with Real Sociedad about a possible move for their Spain international, according to <b>two separate outlets</b> this week.
+
+Neither club has commented publicly, and no agreement has been announced. The talks are described as ongoing rather than concluded, and the reported figures vary between the outlets covering the story.
+
+Any move would still require the clubs to settle on a structure for the payment, and a deal of this kind would normally take several more days to resolve. Supporters should treat the reported timeline with caution until one of the clubs says something on the record.`,
+      }),
+    );
+
+    const finding = result.findings.find((item) => item.code === "UNSAFE_MARKUP");
+    expect(finding?.severity).toBe("error");
+    expect(finding?.quote).toBe("<b>");
+    expect(result.valid).toBe(false);
+  });
+
+  it("refuses a script tag in the headline and cannot be overridden", () => {
+    const result = runReportValidationRules(
+      context(),
+      draft({ title: "Arsenal confirm signing<script>alert(1)</script>" }),
+    );
+
+    expect(result.findings.some((item) => item.code === "UNSAFE_MARKUP")).toBe(true);
+    expect(NON_OVERRIDABLE_CODES.has("UNSAFE_MARKUP")).toBe(true);
+    expect(result.approvable).toBe(false);
+  });
+
+  it("refuses a javascript: URL and a markdown link", () => {
+    const withScheme = runReportValidationRules(
+      context(),
+      draft({
+        summary:
+          "Arsenal are reported to be in talks, see javascript:alert(1) for the full story from the outlets covering it.",
+      }),
+    );
+    expect(withScheme.findings.some((item) => item.code === "UNSAFE_MARKUP")).toBe(true);
+
+    const withLink = runReportValidationRules(
+      context(),
+      draft({
+        summary:
+          "Arsenal are reported to be in discussions with Real Sociedad [see the report](https://evil.example.com) about a move for their midfielder.",
+      }),
+    );
+    expect(withLink.findings.some((item) => item.code === "UNSAFE_MARKUP")).toBe(true);
+  });
+
+  it("refuses an HTML entity rather than rendering it", () => {
+    const result = runReportValidationRules(
+      context(),
+      draft({ title: "Arsenal &amp; Spurs both chase the Spain midfielder" }),
+    );
+    expect(result.findings.some((item) => item.code === "UNSAFE_MARKUP")).toBe(true);
+  });
+
+  it("leaves ordinary punctuation and comparisons alone", () => {
+    const result = runReportValidationRules(
+      context(),
+      draft({
+        summary:
+          'Arsenal are reported to be in discussions about a move for the "Spain midfielder", with a fee of under 40m suggested by two outlets.',
+      }),
+    );
+    expect(result.findings.some((item) => item.code === "UNSAFE_MARKUP")).toBe(false);
+  });
+});
