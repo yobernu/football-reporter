@@ -50,3 +50,20 @@ export const newsItemsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });
+
+export const storiesQuerySchema = z.object({
+  processingStatus: z.string().max(40).optional(),
+  verificationStatus: z.string().max(40).optional(),
+  primaryCategory: z.string().max(60).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export const mergeStorySchema = z.object({
+  targetStoryId: z.string().uuid(),
+});
+
+export const splitStorySchema = z.object({
+  newsItemIds: z.array(z.string().uuid()).min(1).max(50),
+  title: z.string().min(3).max(200).optional(),
+});

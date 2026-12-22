@@ -1,6 +1,10 @@
 export * from "./domain";
+export * from "./entity-matching";
 export * from "./errors";
+export * from "./evidence";
+export * from "./importance";
 export * from "./state-machines";
+export * from "./story-matching";
 export * from "./utils";
 
 export const APP_NAME = "AI Football Reporter";

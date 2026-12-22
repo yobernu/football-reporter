@@ -1,16 +1,22 @@
+import { createAIProviderFromEnv } from "@football-reporter/ai";
 import { createDb } from "@football-reporter/database";
 import { createDefaultSourceProviders } from "@football-reporter/news-sources";
 import {
   QUEUE_NAMES,
   type NewsItemJobPayload,
   type SourceCollectPayload,
+  type StoryJobPayload,
   createQueue,
   createWorker,
   newsItemJobPayloadSchema,
   sourceCollectPayloadSchema,
+  storyJobPayloadSchema,
 } from "@football-reporter/queue";
+import { classifyNewsItemById } from "./jobs/classify-news-item";
 import { collectSourceOnce } from "./jobs/collect-source";
 import { deduplicateNewsItemById } from "./jobs/deduplicate-news-item";
+import { evaluateStoryEvidence } from "./jobs/evaluate-story-evidence";
+import { matchNewsItemToStory } from "./jobs/match-story";
 import { normalizeNewsItemById } from "./jobs/normalize-news-item";
 import { findDueSources } from "./jobs/schedule-sources";
 
@@ -18,10 +24,14 @@ const { db, client: pgClient } = createDb();
 const providers = createDefaultSourceProviders(fetch, {
   allowLocalhost: process.env.NODE_ENV !== "production",
 });
+const aiProvider = createAIProviderFromEnv();
 
 const sourceCollectQueue = createQueue<SourceCollectPayload>(QUEUE_NAMES.SOURCE_COLLECT);
 const newsNormalizeQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.NEWS_NORMALIZE);
 const newsDeduplicateQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.NEWS_DEDUPLICATE);
+const newsClassifyQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.NEWS_CLASSIFY);
+const storyMatchQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.STORY_MATCH);
+const storyEvidenceQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.STORY_EVALUATE_EVIDENCE);
 
 const collectWorker = createWorker<SourceCollectPayload>(
   QUEUE_NAMES.SOURCE_COLLECT,
@@ -65,6 +75,16 @@ const deduplicateWorker = createWorker<NewsItemJobPayload>(
   async (job) => {
     const payload = newsItemJobPayloadSchema.parse(job.data);
     const item = await deduplicateNewsItemById(db, payload.newsItemId);
+
+    // Duplicates stop here; only unique items are worth classifying.
+    if (!item.isDuplicate) {
+      await newsClassifyQueue.add(
+        "classify",
+        { newsItemId: item.id },
+        { jobId: `classify:${item.id}` },
+      );
+    }
+
     return {
       newsItemId: item.id,
       isDuplicate: item.isDuplicate,
@@ -74,11 +94,61 @@ const deduplicateWorker = createWorker<NewsItemJobPayload>(
   { concurrency: 6 },
 );
 
-for (const [name, worker] of [
+const classifyWorker = createWorker<NewsItemJobPayload>(
+  QUEUE_NAMES.NEWS_CLASSIFY,
+  async (job) => {
+    const payload = newsItemJobPayloadSchema.parse(job.data);
+    const result = await classifyNewsItemById(db, payload.newsItemId, { aiProvider });
+    if (!result.skipped || result.classification) {
+      await storyMatchQueue.add(
+        "match",
+        { newsItemId: payload.newsItemId },
+        { jobId: `story-match:${payload.newsItemId}` },
+      );
+    }
+    return result;
+  },
+  { concurrency: 3 },
+);
+
+const storyMatchWorker = createWorker<NewsItemJobPayload>(
+  QUEUE_NAMES.STORY_MATCH,
+  async (job) => {
+    const payload = newsItemJobPayloadSchema.parse(job.data);
+    const result = await matchNewsItemToStory(db, payload.newsItemId);
+    if (result.storyId) {
+      // One evaluation per story per minute keeps re-runs cheap while staying current.
+      const bucket = Math.floor(Date.now() / 60_000);
+      await storyEvidenceQueue.add(
+        "evaluate",
+        { storyId: result.storyId },
+        { jobId: `story-evidence:${result.storyId}:${bucket}` },
+      );
+    }
+    return result;
+  },
+  { concurrency: 3 },
+);
+
+const storyEvidenceWorker = createWorker<StoryJobPayload>(
+  QUEUE_NAMES.STORY_EVALUATE_EVIDENCE,
+  async (job) => {
+    const payload = storyJobPayloadSchema.parse(job.data);
+    return evaluateStoryEvidence(db, payload.storyId, { aiProvider });
+  },
+  { concurrency: 2 },
+);
+
+const workers = [
   ["source.collect", collectWorker],
   ["news.normalize", normalizeWorker],
   ["news.deduplicate", deduplicateWorker],
-] as const) {
+  ["news.classify", classifyWorker],
+  ["story.match", storyMatchWorker],
+  ["story.evaluate_evidence", storyEvidenceWorker],
+] as const;
+
+for (const [name, worker] of workers) {
   worker.on("failed", (job, err) => {
     console.error(
       JSON.stringify({
@@ -120,7 +190,8 @@ console.info(
   JSON.stringify({
     level: "info",
     service: "worker",
-    msg: "Collection, normalization, and deduplication workers ready",
+    aiProvider: aiProvider ? aiProvider.modelName : "none (deterministic fallback)",
+    msg: "Collection, normalization, deduplication, classification, story matching, and evidence workers ready",
   }),
 );
 
@@ -131,12 +202,13 @@ void scheduleSweep().catch(() => {
 const shutdown = async () => {
   clearInterval(schedulerTimer);
   await Promise.all([
-    collectWorker.close(),
-    normalizeWorker.close(),
-    deduplicateWorker.close(),
+    ...workers.map(([, worker]) => worker.close()),
     sourceCollectQueue.close(),
     newsNormalizeQueue.close(),
     newsDeduplicateQueue.close(),
+    newsClassifyQueue.close(),
+    storyMatchQueue.close(),
+    storyEvidenceQueue.close(),
   ]);
   await pgClient.end();
   process.exit(0);

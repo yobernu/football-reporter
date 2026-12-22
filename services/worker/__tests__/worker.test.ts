@@ -88,11 +88,12 @@ describe("Worker collection, normalization, deduplication, and failure isolation
     expect(secondA.itemsFound).toBe(1);
     expect(secondA.itemsCreated).toBe(0);
 
-    // Normalize & deduplicate item A (primary)
+    // Normalize & deduplicate item A (primary). Unique items stay NORMALIZED so that
+    // classification can pick them up; only duplicates are terminal at this stage.
     await normalizeNewsItemById(db, itemAId);
     const dedupA = await deduplicateNewsItemById(db, itemAId);
     expect(dedupA.isDuplicate).toBe(false);
-    expect(dedupA.processingStatus).toBe("PROCESSED");
+    expect(dedupA.processingStatus).toBe("NORMALIZED");
 
     // Collect from source B with identical content hash -> flagged as cross-source duplicate
     const firstB = await collectSourceOnce(db, providers, sourceB.id);
@@ -102,6 +103,7 @@ describe("Worker collection, normalization, deduplication, and failure isolation
     const dedupB = await deduplicateNewsItemById(db, itemBId);
     expect(dedupB.isDuplicate).toBe(true);
     expect(dedupB.duplicateOfNewsItemId).toBe(itemAId);
+    expect(dedupB.processingStatus).toBe("PROCESSED");
 
     const storedItems = await db.select().from(newsItems).where(eq(newsItems.sourceId, sourceA.id));
     expect(storedItems).toHaveLength(1);

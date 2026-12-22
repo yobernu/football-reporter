@@ -10,6 +10,7 @@ import type { SourceCollectEnqueuer } from "./modules/sources.module";
 import { createAdminAuthRoutes } from "./routes/admin/auth";
 import { createAdminNewsRoutes } from "./routes/admin/news-items";
 import { createAdminSourceRoutes } from "./routes/admin/sources";
+import { createAdminStoryRoutes } from "./routes/admin/stories";
 import { createAdminTeamRoutes } from "./routes/admin/teams";
 import { createPublicRoutes } from "./routes/public/index";
 
@@ -93,7 +94,8 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
             allowLocalhostSources: deps.allowLocalhostSources,
           }),
         )
-        .use(createAdminNewsRoutes(db, auth)),
+        .use(createAdminNewsRoutes(db, auth))
+        .use(createAdminStoryRoutes(db, auth)),
     );
 }
 

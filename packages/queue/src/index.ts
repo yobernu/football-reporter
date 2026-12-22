@@ -28,6 +28,12 @@ export const newsItemJobPayloadSchema = z.object({
 });
 export type NewsItemJobPayload = z.infer<typeof newsItemJobPayloadSchema>;
 
+export const storyJobPayloadSchema = z.object({
+  storyId: z.string().uuid(),
+  processingJobId: z.string().uuid().optional(),
+});
+export type StoryJobPayload = z.infer<typeof storyJobPayloadSchema>;
+
 export interface RedisConnectionOptions {
   host: string;
   port: number;
