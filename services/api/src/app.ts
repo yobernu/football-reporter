@@ -9,6 +9,7 @@ import { createRateLimiter } from "./middleware/rate-limit";
 import type { SourceCollectEnqueuer } from "./modules/sources.module";
 import { createAdminAuthRoutes } from "./routes/admin/auth";
 import { createAdminNewsRoutes } from "./routes/admin/news-items";
+import { createAdminReportRoutes } from "./routes/admin/reports";
 import { createAdminSourceRoutes } from "./routes/admin/sources";
 import { createAdminStoryRoutes } from "./routes/admin/stories";
 import { createAdminTeamRoutes } from "./routes/admin/teams";
@@ -95,7 +96,8 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
           }),
         )
         .use(createAdminNewsRoutes(db, auth))
-        .use(createAdminStoryRoutes(db, auth)),
+        .use(createAdminStoryRoutes(db, auth))
+        .use(createAdminReportRoutes(db, auth)),
     );
 }
 

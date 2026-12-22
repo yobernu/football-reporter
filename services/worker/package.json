@@ -15,6 +15,7 @@
     "@football-reporter/database": "workspace:*",
     "@football-reporter/news-sources": "workspace:*",
     "@football-reporter/queue": "workspace:*",
+    "@football-reporter/validation": "workspace:*",
     "bullmq": "^5.71.0",
     "zod": "^4.3.0"
   },

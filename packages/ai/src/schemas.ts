@@ -1,5 +1,7 @@
 import {
+  CONFIRMATION_STATUSES,
   EDITORIAL_CATEGORIES,
+  REPORT_TYPES,
   evidenceLevelSchema,
   transferStageSchema,
 } from "@football-reporter/core";
@@ -126,4 +128,85 @@ export function groundClaimsToKnownItems(
     }
   }
   return { grounded, rejected };
+}
+
+/** Task C — report generation output contract (SRS 10.2). */
+export const reportClaimSchema = z.object({
+  text: z.string().min(5).max(600),
+  evidenceIds: z.array(z.string().uuid()).min(1).max(20),
+  status: z.enum(CONFIRMATION_STATUSES).default("attributed_report"),
+});
+
+export const reportGenerationResultSchema = z.object({
+  title: z.string().min(1).max(300),
+  slug: z.string().min(1).max(200).optional(),
+  summary: z.string().min(1).max(1_000),
+  body: z.string().min(1).max(40_000),
+  category: aiCategorySchema,
+  reportType: z.enum(REPORT_TYPES),
+  confirmationStatus: z.enum(CONFIRMATION_STATUSES),
+  relatedEntities: z
+    .array(
+      z.object({
+        type: z.enum(["team", "player", "manager", "competition"]),
+        name: z.string().min(1).max(120),
+      }),
+    )
+    .max(40)
+    .default([]),
+  claims: z.array(reportClaimSchema).min(1).max(40),
+  publishEligible: z.boolean().default(false),
+  rejectionReasons: z.array(z.string().max(300)).max(20).default([]),
+});
+
+export type ReportGenerationResult = z.infer<typeof reportGenerationResultSchema>;
+export type ReportClaim = z.infer<typeof reportClaimSchema>;
+
+/** Task D — editorial review output contract. */
+export const editorialReviewIssueSchema = z.object({
+  type: z
+    .enum([
+      "unsupported_statement",
+      "misleading_headline",
+      "missing_attribution",
+      "overstated_certainty",
+      "copied_source_text",
+      "other",
+    ])
+    .default("other"),
+  severity: z.enum(["error", "warning"]).default("warning"),
+  quote: z.string().max(600).nullable().default(null),
+  description: z.string().min(3).max(600),
+});
+
+export const editorialReviewResultSchema = z.object({
+  pass: z.boolean(),
+  misleadingHeadline: z.boolean().default(false),
+  attributionOk: z.boolean().default(true),
+  copiedFromSource: z.boolean().default(false),
+  issues: z.array(editorialReviewIssueSchema).max(40).default([]),
+  reason: z.string().max(800).default(""),
+});
+
+export type EditorialReviewResult = z.infer<typeof editorialReviewResultSchema>;
+export type EditorialReviewIssue = z.infer<typeof editorialReviewIssueSchema>;
+
+/**
+ * Drops report claims citing evidence ids that do not belong to the story.
+ * A report is rejected outright when any claim cites an unknown id (FR-AI-006).
+ */
+export function findUngroundedEvidenceIds(
+  claims: readonly ReportClaim[],
+  allowedEvidenceIds: readonly string[],
+): string[] {
+  const allowed = new Set(allowedEvidenceIds);
+  const unknown = new Set<string>();
+  for (const claim of claims) {
+    for (const evidenceId of claim.evidenceIds) {
+      if (!allowed.has(evidenceId)) {
+        unknown.add(evidenceId);
+      }
+    }
+  }
+  return [...unknown];
 }

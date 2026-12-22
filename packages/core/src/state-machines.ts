@@ -68,8 +68,10 @@ const STORY_TRANSITIONS: Record<StoryStatus, readonly StoryStatus[]> = {
 const REPORT_TRANSITIONS: Record<ReportStatus, readonly ReportStatus[]> = {
   DRAFT: ["VALIDATING", "NEEDS_REVIEW", "REJECTED"],
   VALIDATING: ["NEEDS_REVIEW", "APPROVED", "READY_TO_PUBLISH", "FAILED", "REJECTED"],
-  NEEDS_REVIEW: ["APPROVED", "REJECTED", "DRAFT"],
-  APPROVED: ["READY_TO_PUBLISH", "PUBLISHING", "REJECTED"],
+  // Re-validation is legitimate while a report sits in the review queue.
+  NEEDS_REVIEW: ["APPROVED", "REJECTED", "DRAFT", "VALIDATING"],
+  // New or conflicting evidence can pull an approved report back into review.
+  APPROVED: ["READY_TO_PUBLISH", "PUBLISHING", "REJECTED", "NEEDS_REVIEW"],
   READY_TO_PUBLISH: ["PUBLISHING", "FAILED", "NEEDS_REVIEW"],
   PUBLISHING: ["PUBLISHED", "FAILED"],
   PUBLISHED: ["CORRECTED", "RETRACTED"],

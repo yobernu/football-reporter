@@ -67,3 +67,27 @@ export const splitStorySchema = z.object({
   newsItemIds: z.array(z.string().uuid()).min(1).max(50),
   title: z.string().min(3).max(200).optional(),
 });
+
+export const reportsQuerySchema = z.object({
+  editorialStatus: z.string().max(40).optional(),
+  publicationStatus: z.string().max(40).optional(),
+  primaryCategory: z.string().max(60).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export const updateReportSchema = z
+  .object({
+    title: z.string().min(20).max(200).optional(),
+    summary: z.string().min(50).max(500).optional(),
+    body: z.string().min(300).max(20_000).optional(),
+    revisionReason: z.string().min(3).max(300),
+  })
+  .refine(
+    (value) => value.title !== undefined || value.summary !== undefined || value.body !== undefined,
+    { message: "At least one of title, summary, or body must be provided" },
+  );
+
+export const rejectReportSchema = z.object({
+  reason: z.string().min(3).max(500),
+});

@@ -34,6 +34,12 @@ export const storyJobPayloadSchema = z.object({
 });
 export type StoryJobPayload = z.infer<typeof storyJobPayloadSchema>;
 
+export const reportJobPayloadSchema = z.object({
+  reportId: z.string().uuid(),
+  processingJobId: z.string().uuid().optional(),
+});
+export type ReportJobPayload = z.infer<typeof reportJobPayloadSchema>;
+
 export interface RedisConnectionOptions {
   host: string;
   port: number;

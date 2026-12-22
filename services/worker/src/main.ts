@@ -4,11 +4,13 @@ import { createDefaultSourceProviders } from "@football-reporter/news-sources";
 import {
   QUEUE_NAMES,
   type NewsItemJobPayload,
+  type ReportJobPayload,
   type SourceCollectPayload,
   type StoryJobPayload,
   createQueue,
   createWorker,
   newsItemJobPayloadSchema,
+  reportJobPayloadSchema,
   sourceCollectPayloadSchema,
   storyJobPayloadSchema,
 } from "@football-reporter/queue";
@@ -16,9 +18,11 @@ import { classifyNewsItemById } from "./jobs/classify-news-item";
 import { collectSourceOnce } from "./jobs/collect-source";
 import { deduplicateNewsItemById } from "./jobs/deduplicate-news-item";
 import { evaluateStoryEvidence } from "./jobs/evaluate-story-evidence";
+import { generateReportForStory } from "./jobs/generate-report";
 import { matchNewsItemToStory } from "./jobs/match-story";
 import { normalizeNewsItemById } from "./jobs/normalize-news-item";
 import { findDueSources } from "./jobs/schedule-sources";
+import { recheckReportById, validateReportById } from "./jobs/validate-report";
 
 const { db, client: pgClient } = createDb();
 const providers = createDefaultSourceProviders(fetch, {
@@ -32,6 +36,9 @@ const newsDeduplicateQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.NEWS_DE
 const newsClassifyQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.NEWS_CLASSIFY);
 const storyMatchQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.STORY_MATCH);
 const storyEvidenceQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.STORY_EVALUATE_EVIDENCE);
+const reportGenerateQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.REPORT_GENERATE);
+const reportValidateQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_VALIDATE);
+const reportRecheckQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_RECHECK);
 
 const collectWorker = createWorker<SourceCollectPayload>(
   QUEUE_NAMES.SOURCE_COLLECT,
@@ -134,7 +141,61 @@ const storyEvidenceWorker = createWorker<StoryJobPayload>(
   QUEUE_NAMES.STORY_EVALUATE_EVIDENCE,
   async (job) => {
     const payload = storyJobPayloadSchema.parse(job.data);
-    return evaluateStoryEvidence(db, payload.storyId, { aiProvider });
+    const result = await evaluateStoryEvidence(db, payload.storyId, { aiProvider });
+
+    // Report generation is attempted for reviewable stories too: validation, not generation,
+    // decides whether a weakly evidenced story can ever be published (Flow B).
+    if (result.storyStatus === "VERIFIED" || result.storyStatus === "NEEDS_REVIEW") {
+      await reportGenerateQueue.add(
+        "generate",
+        { storyId: payload.storyId },
+        { jobId: `report-generate:${payload.storyId}` },
+      );
+    }
+
+    return result;
+  },
+  { concurrency: 2 },
+);
+
+const reportGenerateWorker = createWorker<StoryJobPayload>(
+  QUEUE_NAMES.REPORT_GENERATE,
+  async (job) => {
+    const payload = storyJobPayloadSchema.parse(job.data);
+    const result = await generateReportForStory(db, payload.storyId, { aiProvider });
+
+    if (result.reportId && !result.skipped) {
+      await reportValidateQueue.add(
+        "validate",
+        { reportId: result.reportId },
+        { jobId: `report-validate:${result.reportId}` },
+      );
+    }
+
+    return result;
+  },
+  { concurrency: 2 },
+);
+
+const reportValidateWorker = createWorker<ReportJobPayload>(
+  QUEUE_NAMES.REPORT_VALIDATE,
+  async (job) => {
+    const payload = reportJobPayloadSchema.parse(job.data);
+    const result = await validateReportById(db, payload.reportId, { aiProvider });
+    return {
+      reportId: result.reportId,
+      editorialStatus: result.editorialStatus,
+      findings: result.validation.findings.length,
+    };
+  },
+  { concurrency: 2 },
+);
+
+const reportRecheckWorker = createWorker<ReportJobPayload>(
+  QUEUE_NAMES.REPORT_RECHECK,
+  async (job) => {
+    const payload = reportJobPayloadSchema.parse(job.data);
+    return recheckReportById(db, payload.reportId, { aiProvider });
   },
   { concurrency: 2 },
 );
@@ -146,6 +207,9 @@ const workers = [
   ["news.classify", classifyWorker],
   ["story.match", storyMatchWorker],
   ["story.evaluate_evidence", storyEvidenceWorker],
+  ["report.generate", reportGenerateWorker],
+  ["report.validate", reportValidateWorker],
+  ["report.recheck", reportRecheckWorker],
 ] as const;
 
 for (const [name, worker] of workers) {
@@ -191,7 +255,7 @@ console.info(
     level: "info",
     service: "worker",
     aiProvider: aiProvider ? aiProvider.modelName : "none (deterministic fallback)",
-    msg: "Collection, normalization, deduplication, classification, story matching, and evidence workers ready",
+    msg: "Collection, classification, story, evidence, and report generation/validation workers ready",
   }),
 );
 
@@ -209,6 +273,9 @@ const shutdown = async () => {
     newsClassifyQueue.close(),
     storyMatchQueue.close(),
     storyEvidenceQueue.close(),
+    reportGenerateQueue.close(),
+    reportValidateQueue.close(),
+    reportRecheckQueue.close(),
   ]);
   await pgClient.end();
   process.exit(0);
