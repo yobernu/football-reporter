@@ -20,7 +20,7 @@ import {
 import type { FetchResult, SourceConfig, SourceProvider } from "@football-reporter/news-sources";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { classifyNewsItemById } from "../src/jobs/classify-news-item";
-import { collectSourceOnce } from "../src/jobs/collect-source";
+import { collectSourceOnce, findUnqueuedNewsItemIds } from "../src/jobs/collect-source";
 import { deduplicateNewsItemById } from "../src/jobs/deduplicate-news-item";
 import { evaluateStoryEvidence } from "../src/jobs/evaluate-story-evidence";
 import { generateReportForStory } from "../src/jobs/generate-report";
@@ -651,6 +651,51 @@ describe("End-to-end flows A–E", () => {
     expect(stored?.lastError).toContain("503");
 
     await db.delete(processingJobs).where(eq(processingJobs.id, job?.id as string));
+  });
+
+  it("still queues items that an interrupted collection stored but never handed on", async () => {
+    // The worker can die between storing a batch and queueing it: a deploy, an OOM kill, a
+    // stalled job. BullMQ then retries the collection, but the insert is deduplicated, so
+    // the retry reports nothing created. If the pipeline were fed from that result, the
+    // items from the attempt that died would sit at COLLECTED with nothing to pick them up.
+    const source = await createSource({ name: "Outlet Interrupted", reliability: "high" });
+    const provider = new ScriptedProvider();
+    const items = [
+      feedItem({
+        url: "https://outlet-interrupted.example.com/one",
+        title: "Chelsea complete the signing of the Brazil forward",
+        description: "The club confirmed the move on its official channels on Tuesday.",
+      }),
+      feedItem({
+        url: "https://outlet-interrupted.example.com/two",
+        title: "Liverpool agree terms with the Portugal defender",
+        description: "Both clubs have published statements confirming the agreement.",
+      }),
+    ];
+
+    provider.script(source.endpointUrl, [
+      () => ({ notModified: false, httpStatus: 200, items }),
+      () => ({ notModified: false, httpStatus: 200, items }),
+    ]);
+
+    const first = await collectSourceOnce(db, [provider], source.id);
+    expect(first.itemsCreated).toBe(2);
+
+    // The retry sees both items as duplicates, so the in-memory list it used to queue from
+    // comes back empty — this is exactly the case that used to strand them.
+    const retry = await collectSourceOnce(db, [provider], source.id);
+    expect(retry.itemsCreated).toBe(0);
+    expect(retry.createdNewsItemIds).toEqual([]);
+
+    // Reading the state back still finds them, so the retry rescues the stranded batch.
+    const pending = await findUnqueuedNewsItemIds(db, source.id);
+    expect(pending).toHaveLength(2);
+    expect(pending.toSorted()).toEqual(first.createdNewsItemIds.toSorted());
+
+    // Once an item moves on it is no longer offered again, so a re-queue stays idempotent.
+    await normalizeNewsItemById(db, pending[0] as string);
+    const stillPending = await findUnqueuedNewsItemIds(db, source.id);
+    expect(stillPending).toEqual([pending[1]]);
   });
 
   it("stops collecting a source once it is deactivated, and resumes when it is not", async () => {

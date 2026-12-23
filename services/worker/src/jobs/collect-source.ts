@@ -1,5 +1,6 @@
 import { utcNow } from "@football-reporter/core";
 import {
+  and,
   eq,
   newsItems,
   processingJobs,
@@ -229,4 +230,24 @@ export async function collectSourceOnce(
 
     throw error;
   }
+}
+
+/**
+ * Every item of this source still sitting at COLLECTED, newest first.
+ *
+ * The collector used to hand the pipeline the ids it had just inserted. That list is
+ * in-memory, and the insert uses onConflictDoNothing, so a retry of an already-partly-done
+ * collection returns an empty list: if the worker died between storing the items and
+ * queueing them — a deploy, an OOM kill, a stalled job — those items were stranded at
+ * COLLECTED with nothing left to pick them up, because every later run saw them as
+ * duplicates. Reading the state back from the database instead makes the step idempotent
+ * and self-healing: whatever is still waiting gets queued, whoever stored it.
+ */
+export async function findUnqueuedNewsItemIds(db: Database, sourceId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: newsItems.id })
+    .from(newsItems)
+    .where(and(eq(newsItems.sourceId, sourceId), eq(newsItems.processingStatus, "COLLECTED")));
+
+  return rows.map((row) => row.id);
 }

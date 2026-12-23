@@ -19,7 +19,7 @@ import {
   storyJobPayloadSchema,
 } from "@football-reporter/queue";
 import { classifyNewsItemById } from "./jobs/classify-news-item";
-import { collectSourceOnce } from "./jobs/collect-source";
+import { collectSourceOnce, findUnqueuedNewsItemIds } from "./jobs/collect-source";
 import { deduplicateNewsItemById } from "./jobs/deduplicate-news-item";
 import { evaluateStoryEvidence } from "./jobs/evaluate-story-evidence";
 import { correctReportById } from "./jobs/correct-report";
@@ -58,14 +58,20 @@ const collectWorker = createWorker<SourceCollectPayload>(
       payload.sourceId,
       payload.processingJobId,
     );
-    for (const newsItemId of result.createdNewsItemIds) {
+    // Queue from the database, not from what this run happened to insert: a retried or
+    // interrupted collection inserts nothing the second time, and anything stored by the
+    // attempt that died would otherwise sit at COLLECTED forever. The job id keeps a
+    // re-queue idempotent.
+    const pendingIds = await findUnqueuedNewsItemIds(db, payload.sourceId);
+    for (const newsItemId of pendingIds) {
       await newsNormalizeQueue.add(
         "normalize",
         { newsItemId },
         { jobId: `normalize:${newsItemId}` },
       );
     }
-    return result;
+
+    return { ...result, itemsQueued: pendingIds.length };
   },
   { concurrency: 4 },
 );
