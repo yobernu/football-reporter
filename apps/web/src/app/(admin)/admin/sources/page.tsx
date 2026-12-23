@@ -2,6 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Download, PauseCircle, PlayCircle, ScrollText, X } from "lucide-react";
+import { Cell, DataTable, EmptyRow, Row } from "@/components/admin/data-table";
+import { ActionResult, Field, PageHeader, Panel } from "@/components/admin/primitives";
+import { MonoValue, StatusBadge, Timestamp } from "@/components/admin/status";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
 import { apiFetch } from "../../../../lib/api-client";
 
 interface SourceRow {
@@ -101,167 +108,200 @@ export default function AdminSourcesPage() {
     createMutation.mutate();
   }
 
+  const sources = sourcesQuery.data?.sources ?? [];
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold">News Sources</h1>
-        <p className="text-sm text-zinc-500">
-          Manage permitted RSS, Atom, official feeds, and REST API sources.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        eyebrow="Configuration"
+        title="News"
+        accent="sources"
+        description="Permitted RSS, Atom, official feed and REST API sources. Only feeds that publish openly — never anything behind a paywall, a login or a CAPTCHA."
+      />
 
-      <form
-        onSubmit={handleCreate}
-        className="grid grid-cols-1 gap-3 rounded-lg border border-zinc-200 bg-white p-5 sm:grid-cols-3 dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <input
-          required
-          placeholder="Source name (e.g. BBC Sport Football)"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        />
-        <input
-          required
-          type="url"
-          placeholder="Base URL (https://www.bbc.co.uk)"
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        />
-        <input
-          required
-          type="url"
-          placeholder="Feed / API URL"
-          value={endpointUrl}
-          onChange={(e) => setEndpointUrl(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        />
-        <select
-          value={sourceType}
-          onChange={(e) => setSourceType(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+      <div className="space-y-8">
+        <Panel
+          title="Add a source"
+          description="The feed is fetched on the collection interval and every item is sanitized before it is stored."
         >
-          <option value="rss">RSS</option>
-          <option value="atom">Atom</option>
-          <option value="official_feed">Official Feed</option>
-          <option value="rest_api">REST API</option>
-        </select>
-        <select
-          value={reliabilityLevel}
-          onChange={(e) => setReliabilityLevel(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        >
-          <option value="official">Official</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
-        <div className="flex gap-2">
-          <input
-            required
-            placeholder="License (public_rss)"
-            value={licenseType}
-            onChange={(e) => setLicenseType(e.target.value)}
-            className="flex-1 rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <button
-            type="submit"
-            disabled={createMutation.isPending}
-            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            Add Source
-          </button>
-        </div>
-        {formError ? <p className="col-span-full text-sm text-red-600">{formError}</p> : null}
-      </form>
+          <form onSubmit={handleCreate} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field label="Name" htmlFor="source-name">
+              <Input
+                id="source-name"
+                required
+                placeholder="BBC Sport Football"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
 
-      <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-            <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Reliability</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Last Success</th>
-              <th className="px-4 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {(sourcesQuery.data?.sources ?? []).map((source) => (
-              <tr key={source.id}>
-                <td className="px-4 py-3">
-                  <div className="font-medium">{source.name}</div>
-                  <div className="text-xs text-zinc-500">{source.endpointUrl}</div>
-                </td>
-                <td className="px-4 py-3 font-mono text-xs">{source.sourceType}</td>
-                <td className="px-4 py-3">{source.reliabilityLevel}</td>
-                <td className="px-4 py-3">{source.isActive ? "Active" : "Paused"}</td>
-                <td className="px-4 py-3 text-xs text-zinc-500">
-                  {source.lastSuccessAt ?? "Never"}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => collectMutation.mutate(source.id)}
-                      className="rounded border border-zinc-300 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700"
-                    >
-                      Collect Now
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleMutation.mutate(source)}
-                      className="rounded border border-zinc-300 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700"
-                    >
-                      {source.isActive ? "Pause" : "Activate"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSourceId(source.id)}
-                      className="rounded border border-zinc-300 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700"
-                    >
-                      Logs
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            <Field label="Base URL" htmlFor="source-base-url">
+              <Input
+                id="source-base-url"
+                required
+                type="url"
+                placeholder="https://www.bbc.co.uk"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+            </Field>
 
-      {selectedSourceId && detailQuery.data ? (
-        <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">Fetch Logs — {detailQuery.data.source.name}</h2>
-            <button
-              type="button"
-              onClick={() => setSelectedSourceId(null)}
-              className="text-xs text-zinc-500 hover:underline"
-            >
-              Close
-            </button>
-          </div>
-          <div className="mt-3 space-y-2 text-xs">
-            {detailQuery.data.fetchLogs.map((log) => (
-              <div
-                key={log.id}
-                className="flex items-center justify-between border-b border-zinc-100 py-2 dark:border-zinc-800"
+            <Field label="Feed or API URL" htmlFor="source-endpoint">
+              <Input
+                id="source-endpoint"
+                required
+                type="url"
+                placeholder="https://feeds.bbci.co.uk/sport/football/rss.xml"
+                value={endpointUrl}
+                onChange={(e) => setEndpointUrl(e.target.value)}
+              />
+            </Field>
+
+            <Field label="Type" htmlFor="source-type">
+              <Select
+                id="source-type"
+                value={sourceType}
+                onChange={(e) => setSourceType(e.target.value)}
               >
-                <span>
-                  <strong>{log.status}</strong> — {log.startedAt}
-                </span>
-                <span>
-                  found: {log.itemsFound}, created: {log.itemsCreated}
-                  {log.errorMessage ? ` (${log.errorMessage})` : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </div>
+                <option value="rss">RSS</option>
+                <option value="atom">Atom</option>
+                <option value="official_feed">Official feed</option>
+                <option value="rest_api">REST API</option>
+              </Select>
+            </Field>
+
+            <Field
+              label="Reliability"
+              htmlFor="source-reliability"
+              hint="Feeds into how strongly a claim from this source can be worded."
+            >
+              <Select
+                id="source-reliability"
+                value={reliabilityLevel}
+                onChange={(e) => setReliabilityLevel(e.target.value)}
+              >
+                <option value="official">Official</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </Select>
+            </Field>
+
+            <Field label="Licence" htmlFor="source-license">
+              <Input
+                id="source-license"
+                required
+                placeholder="public_rss"
+                value={licenseType}
+                onChange={(e) => setLicenseType(e.target.value)}
+              />
+            </Field>
+
+            <div className="sm:col-span-3">
+              <ActionResult error={formError} />
+            </div>
+
+            <div className="sm:col-span-3">
+              <Button type="submit" disabled={createMutation.isPending}>
+                {createMutation.isPending ? "Adding…" : "Add source"}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+
+        <DataTable
+          columns={["Source", "Type", "Reliability", "State", "Last success (UTC)", "Actions"]}
+        >
+          {sources.map((source) => (
+            <Row key={source.id}>
+              <Cell className="max-w-sm">
+                <div className="font-medium">{source.name}</div>
+                <div className="text-muted-foreground mt-0.5 truncate text-xs">
+                  {source.endpointUrl}
+                </div>
+              </Cell>
+              <Cell>
+                <MonoValue>{source.sourceType}</MonoValue>
+              </Cell>
+              <Cell>
+                <StatusBadge kind="verification" value={source.reliabilityLevel} />
+              </Cell>
+              <Cell>
+                <Badge variant={source.isActive ? "success" : "secondary"}>
+                  {source.isActive ? "active" : "paused"}
+                </Badge>
+              </Cell>
+              <Cell>
+                <Timestamp value={source.lastSuccessAt} />
+              </Cell>
+              <Cell>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => collectMutation.mutate(source.id)}
+                  >
+                    <Download aria-hidden />
+                    Collect
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => toggleMutation.mutate(source)}>
+                    {source.isActive ? <PauseCircle aria-hidden /> : <PlayCircle aria-hidden />}
+                    {source.isActive ? "Pause" : "Activate"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setSelectedSourceId((current) => (current === source.id ? null : source.id))
+                    }
+                  >
+                    <ScrollText aria-hidden />
+                    Logs
+                  </Button>
+                </div>
+              </Cell>
+            </Row>
+          ))}
+
+          {!sourcesQuery.isLoading && sources.length === 0 ? (
+            <EmptyRow colSpan={6}>
+              No sources configured. Nothing is collected until you add one.
+            </EmptyRow>
+          ) : null}
+        </DataTable>
+
+        {selectedSourceId && detailQuery.data ? (
+          <Panel
+            title={`Fetch logs — ${detailQuery.data.source.name}`}
+            actions={
+              <Button variant="ghost" size="sm" onClick={() => setSelectedSourceId(null)}>
+                <X aria-hidden />
+                Close
+              </Button>
+            }
+          >
+            <ul className="divide-border divide-y text-sm">
+              {detailQuery.data.fetchLogs.map((log) => (
+                <li key={log.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                  <StatusBadge kind="processing" value={log.status} />
+                  <Timestamp value={log.startedAt} />
+                  <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                    found {log.itemsFound} · created {log.itemsCreated}
+                  </span>
+                  {log.errorMessage ? (
+                    <span className="text-destructive text-xs">{log.errorMessage}</span>
+                  ) : null}
+                </li>
+              ))}
+              {detailQuery.data.fetchLogs.length === 0 ? (
+                <li className="text-muted-foreground py-3 text-sm">
+                  This source has never been fetched.
+                </li>
+              ) : null}
+            </ul>
+          </Panel>
+        ) : null}
+      </div>
+    </>
   );
 }

@@ -3,7 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { verificationBadgeClass } from "../../../../features/admin/verification";
+import { Cell, DataTable, EmptyRow, Pager, Row } from "@/components/admin/data-table";
+import { Field, PageHeader, Toolbar } from "@/components/admin/primitives";
+import { StatusBadge, Timestamp } from "@/components/admin/status";
+import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/input";
 import { apiFetch } from "../../../../lib/api-client";
 
 interface StoriesResponse {
@@ -61,130 +65,92 @@ export default function AdminStoriesPage() {
   const total = query.data?.pagination.total ?? 0;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Stories</h1>
-        <p className="text-sm text-zinc-500">
-          Grouped news items with their evidence-backed verification level ({total} total).
-        </p>
-      </div>
+    <>
+      <PageHeader
+        eyebrow="Pipeline"
+        title="Stories"
+        accent="in progress"
+        description={`Grouped news items with the evidence level their sources support. ${total} match these filters.`}
+      />
 
-      <div className="flex flex-wrap gap-3 text-sm">
-        <label className="flex items-center gap-2">
-          <span className="text-zinc-500">Processing</span>
-          <select
+      <Toolbar>
+        <Field label="Processing" htmlFor="processing-filter" className="w-48">
+          <Select
+            id="processing-filter"
             value={processingStatus}
             onChange={(event) => {
               setProcessingStatus(event.target.value);
               setPage(1);
             }}
-            className="rounded border border-zinc-300 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
           >
             {PROCESSING_STATUSES.map((status) => (
               <option key={status || "all"} value={status}>
                 {status || "All"}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2">
-          <span className="text-zinc-500">Verification</span>
-          <select
+          </Select>
+        </Field>
+
+        <Field label="Verification" htmlFor="verification-filter" className="w-48">
+          <Select
+            id="verification-filter"
             value={verificationStatus}
             onChange={(event) => {
               setVerificationStatus(event.target.value);
               setPage(1);
             }}
-            className="rounded border border-zinc-300 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
           >
             {VERIFICATION_STATUSES.map((status) => (
               <option key={status || "all"} value={status}>
                 {status || "All"}
               </option>
             ))}
-          </select>
-        </label>
-      </div>
+          </Select>
+        </Field>
+      </Toolbar>
 
-      <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-            <tr>
-              <th className="px-4 py-3">Story</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Verification</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Importance</th>
-              <th className="px-4 py-3">Items / Evidence</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {stories.map((story) => (
-              <tr key={story.id}>
-                <td className="max-w-md px-4 py-3">
-                  <Link href={`/admin/stories/${story.id}`} className="font-medium hover:underline">
-                    {story.title}
-                  </Link>
-                  <p className="mt-1 text-xs text-zinc-500">Updated {story.lastUpdatedAt}</p>
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {story.primaryCategory}
-                  {story.transferStage ? (
-                    <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-sky-800">
-                      {story.transferStage}
-                    </span>
-                  ) : null}
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs font-medium ${verificationBadgeClass(
-                      story.verificationStatus,
-                    )}`}
-                  >
-                    {story.verificationStatus}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-xs dark:bg-zinc-800">
-                    {story.processingStatus}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs">{Number(story.importanceScore).toFixed(1)}</td>
-                <td className="px-4 py-3 text-xs text-zinc-500">
-                  {story.newsItemCount} / {story.evidenceCount}
-                </td>
-              </tr>
-            ))}
-            {!query.isLoading && stories.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
-                  No stories yet. Collect and classify news items to create stories.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        columns={["Story", "Category", "Evidence", "Status", "Importance", "Items / evidence"]}
+      >
+        {stories.map((story) => (
+          <Row key={story.id}>
+            <Cell className="max-w-md">
+              <Link href={`/admin/stories/${story.id}`} className="font-medium hover:underline">
+                {story.title}
+              </Link>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Updated <Timestamp value={story.lastUpdatedAt} />
+              </p>
+            </Cell>
+            <Cell>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline">{story.primaryCategory}</Badge>
+                {story.transferStage ? <Badge variant="accent">{story.transferStage}</Badge> : null}
+              </div>
+            </Cell>
+            <Cell>
+              <StatusBadge kind="verification" value={story.verificationStatus} withIcon />
+            </Cell>
+            <Cell>
+              <StatusBadge kind="processing" value={story.processingStatus} />
+            </Cell>
+            <Cell className="font-mono text-xs tabular-nums">
+              {Number(story.importanceScore).toFixed(1)}
+            </Cell>
+            <Cell className="text-muted-foreground font-mono text-xs tabular-nums">
+              {story.newsItemCount} / {story.evidenceCount}
+            </Cell>
+          </Row>
+        ))}
 
-      <div className="flex items-center justify-between text-sm">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => setPage((current) => Math.max(1, current - 1))}
-          className="rounded border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700"
-        >
-          Previous
-        </button>
-        <span className="text-xs text-zinc-500">Page {page}</span>
-        <button
-          type="button"
-          disabled={page * PAGE_SIZE >= total}
-          onClick={() => setPage((current) => current + 1)}
-          className="rounded border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700"
-        >
-          Next
-        </button>
-      </div>
-    </div>
+        {!query.isLoading && stories.length === 0 ? (
+          <EmptyRow colSpan={6}>
+            No stories match. Collect and classify news items to create stories.
+          </EmptyRow>
+        ) : null}
+      </DataTable>
+
+      <Pager page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} />
+    </>
   );
 }

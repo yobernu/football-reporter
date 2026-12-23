@@ -2,6 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Eye, EyeOff, Plus } from "lucide-react";
+import { ActionResult, Field, PageHeader, Panel } from "@/components/admin/primitives";
+import { EmptyState } from "@/components/news/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiFetch } from "../../../../lib/api-client";
 
 interface TeamRow {
@@ -20,11 +26,16 @@ export default function AdminTeamsPage() {
   const [shortName, setShortName] = useState("");
   const [country, setCountry] = useState("England");
   const [aliasInputs, setAliasInputs] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
 
   const teamsQuery = useQuery({
     queryKey: ["admin", "teams"],
     queryFn: () => apiFetch<{ teams: TeamRow[] }>("/api/v1/admin/teams"),
   });
+
+  function failed(mutationError: Error) {
+    setError(mutationError.message);
+  }
 
   const createTeamMutation = useMutation({
     mutationFn: () =>
@@ -33,10 +44,12 @@ export default function AdminTeamsPage() {
         body: JSON.stringify({ name, shortName, country }),
       }),
     onSuccess: () => {
+      setError(null);
       setName("");
       setShortName("");
       void queryClient.invalidateQueries({ queryKey: ["admin", "teams"] });
     },
+    onError: failed,
   });
 
   const toggleMutation = useMutation({
@@ -46,8 +59,10 @@ export default function AdminTeamsPage() {
         body: JSON.stringify({ isMonitored: !team.isMonitored }),
       }),
     onSuccess: () => {
+      setError(null);
       void queryClient.invalidateQueries({ queryKey: ["admin", "teams"] });
     },
+    onError: failed,
   });
 
   const addAliasMutation = useMutation({
@@ -57,9 +72,11 @@ export default function AdminTeamsPage() {
         body: JSON.stringify({ alias }),
       }),
     onSuccess: (_, vars) => {
+      setError(null);
       setAliasInputs((prev) => ({ ...prev, [vars.teamId]: "" }));
       void queryClient.invalidateQueries({ queryKey: ["admin", "teams"] });
     },
+    onError: failed,
   });
 
   function handleCreate(e: FormEvent) {
@@ -67,100 +84,123 @@ export default function AdminTeamsPage() {
     createTeamMutation.mutate();
   }
 
+  const teams = teamsQuery.data?.teams ?? [];
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold">Monitored Teams &amp; Aliases</h1>
-        <p className="text-sm text-zinc-500">
-          Configure monitored football clubs and entity-matching aliases without code changes.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        eyebrow="Configuration"
+        title="Clubs &"
+        accent="aliases"
+        description="Which clubs the newsroom monitors, and the names a story might call them by. Aliases are how an incoming item is matched to a club, so a missing one means missed coverage."
+      />
 
-      <form
-        onSubmit={handleCreate}
-        className="flex flex-wrap gap-3 rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <input
-          required
-          placeholder="Club Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        />
-        <input
-          required
-          placeholder="Short Code (e.g. RMA)"
-          value={shortName}
-          onChange={(e) => setShortName(e.target.value)}
-          className="w-36 rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        />
-        <input
-          required
-          placeholder="Country"
-          value={country}
-          onChange={(e) => setCountry(e.target.value)}
-          className="w-40 rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-        />
-        <button
-          type="submit"
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          Add Club
-        </button>
-      </form>
+      <div className="space-y-8">
+        <ActionResult error={error} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {(teamsQuery.data?.teams ?? []).map((team) => (
-          <div
-            key={team.id}
-            className="space-y-3 rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-zinc-500">{team.shortName}</span>
-                <h2 className="text-base font-semibold">{team.name}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => toggleMutation.mutate(team)}
-                className="rounded border border-zinc-300 px-3 py-1 text-xs font-medium dark:border-zinc-700"
-              >
-                {team.isMonitored ? "Monitored" : "Paused"}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {team.aliases.map((alias) => (
-                <span
-                  key={alias.id}
-                  className="rounded bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800"
-                >
-                  {alias.alias}
-                </span>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                placeholder="Add alias"
-                value={aliasInputs[team.id] ?? ""}
-                onChange={(e) => setAliasInputs((prev) => ({ ...prev, [team.id]: e.target.value }))}
-                className="flex-1 rounded border border-zinc-300 bg-transparent px-2.5 py-1 text-xs dark:border-zinc-700"
+        <Panel title="Add a club">
+          <form onSubmit={handleCreate} className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <Field label="Club name" htmlFor="club-name">
+              <Input
+                id="club-name"
+                required
+                placeholder="Real Madrid"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
               />
-              <button
-                type="button"
-                onClick={() => {
-                  const alias = (aliasInputs[team.id] ?? "").trim();
-                  if (alias) {
-                    addAliasMutation.mutate({ teamId: team.id, alias });
-                  }
-                }}
-                className="rounded border border-zinc-300 px-3 py-1 text-xs font-medium dark:border-zinc-700"
-              >
-                Add Alias
-              </button>
+            </Field>
+            <Field label="Short code" htmlFor="club-short">
+              <Input
+                id="club-short"
+                required
+                placeholder="RMA"
+                value={shortName}
+                onChange={(e) => setShortName(e.target.value)}
+              />
+            </Field>
+            <Field label="Country" htmlFor="club-country">
+              <Input
+                id="club-country"
+                required
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+              />
+            </Field>
+            <div className="flex items-end">
+              <Button type="submit" disabled={createTeamMutation.isPending} className="w-full">
+                <Plus aria-hidden />
+                {createTeamMutation.isPending ? "Adding…" : "Add club"}
+              </Button>
             </div>
-          </div>
-        ))}
+          </form>
+        </Panel>
+
+        {teams.length === 0 && !teamsQuery.isLoading ? (
+          <EmptyState>No clubs are configured yet.</EmptyState>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {teams.map((team) => (
+            <div key={team.id} className="bg-card rounded-[var(--radius-card)] border p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="bg-secondary text-secondary-foreground flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-compact)] font-mono text-xs font-semibold">
+                    {team.shortName}
+                  </span>
+                  <div>
+                    <h2 className="font-semibold">{team.name}</h2>
+                    <p className="text-muted-foreground text-xs">{team.country}</p>
+                  </div>
+                </div>
+
+                <Button
+                  variant={team.isMonitored ? "outline" : "ghost"}
+                  size="sm"
+                  onClick={() => toggleMutation.mutate(team)}
+                >
+                  {team.isMonitored ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
+                  {team.isMonitored ? "Monitored" : "Paused"}
+                </Button>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {team.aliases.map((alias) => (
+                  <Badge key={alias.id} variant="secondary">
+                    {alias.alias}
+                  </Badge>
+                ))}
+                {team.aliases.length === 0 ? (
+                  <p className="text-muted-foreground text-xs">
+                    No aliases. Items naming this club another way will not match.
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="mt-4 flex gap-2">
+                <Input
+                  aria-label={`Add an alias for ${team.name}`}
+                  placeholder="Add alias"
+                  value={aliasInputs[team.id] ?? ""}
+                  onChange={(e) =>
+                    setAliasInputs((prev) => ({ ...prev, [team.id]: e.target.value }))
+                  }
+                />
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const alias = (aliasInputs[team.id] ?? "").trim();
+                    if (alias) {
+                      addAliasMutation.mutate({ teamId: team.id, alias });
+                    }
+                  }}
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

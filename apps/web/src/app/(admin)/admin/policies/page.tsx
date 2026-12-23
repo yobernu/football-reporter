@@ -3,6 +3,14 @@
 import { EVIDENCE_LEVELS } from "@football-reporter/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Loader2, OctagonX, ShieldCheck } from "lucide-react";
+import { Cell, DataTable, EmptyRow, Row } from "@/components/admin/data-table";
+import { ActionResult, Field, LoadingState, PageHeader } from "@/components/admin/primitives";
+import { Eyebrow } from "@/components/news/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { apiFetch } from "../../../../lib/api-client";
 
 interface EditorialPolicy {
@@ -27,6 +35,36 @@ type PolicyPatch = Partial<
     "minimumEvidenceLevel" | "automaticPublishEnabled" | "requiresManualReview" | "isActive"
   >
 >;
+
+/** A checkbox whose on/off state is spelled out, so a glance is never ambiguous. */
+function PolicyToggle({
+  checked,
+  onChange,
+  onLabel,
+  offLabel,
+  describedBy,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  onLabel: string;
+  offLabel: string;
+  describedBy: string;
+}) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2">
+      <input
+        type="checkbox"
+        checked={checked}
+        aria-label={describedBy}
+        onChange={(event) => onChange(event.target.checked)}
+        className="accent-primary size-4"
+      />
+      <span className={cn("text-xs", checked ? "font-medium" : "text-muted-foreground")}>
+        {checked ? onLabel : offLabel}
+      </span>
+    </label>
+  );
+}
 
 export default function AdminPoliciesPage() {
   const queryClient = useQueryClient();
@@ -83,14 +121,19 @@ export default function AdminPoliciesPage() {
   });
 
   if (query.isLoading) {
-    return <div className="text-sm text-zinc-500">Loading editorial policies...</div>;
+    return (
+      <LoadingState>
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        Loading editorial policies…
+      </LoadingState>
+    );
   }
 
   if (query.isError || !query.data) {
     return (
-      <p className="text-sm text-red-600">
-        {query.error instanceof Error ? query.error.message : "Policies could not be loaded."}
-      </p>
+      <ActionResult
+        error={query.error instanceof Error ? query.error.message : "Policies could not be loaded."}
+      />
     );
   }
 
@@ -98,173 +141,153 @@ export default function AdminPoliciesPage() {
   const reasonTooShort = killSwitchReason.trim().length < 3;
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">Editorial Policies</h1>
-        <p className="text-sm text-zinc-500">
-          These rules decide which reports may publish without a human, and the evidence each
-          category needs before it can.
-        </p>
-      </header>
+    <>
+      <PageHeader
+        eyebrow="Editorial"
+        title="Publishing"
+        accent="policy"
+        description="These rules decide which reports may publish without a human, and how much evidence each category needs before they can."
+      />
 
-      <section
-        className={`space-y-3 rounded-lg border p-5 ${
-          globalKillSwitchEngaged
-            ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40"
-            : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">
-            Global kill switch
-          </h2>
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-              globalKillSwitchEngaged
-                ? "bg-red-600 text-white"
-                : "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200"
-            }`}
-          >
-            {globalKillSwitchEngaged ? "ENGAGED" : "RELEASED"}
-          </span>
-        </div>
-
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">
-          {globalKillSwitchEngaged
-            ? "Automatic publishing is stopped across every category. Editors can still publish a report manually after approving it."
-            : "Automatic publishing is running. Engage the switch to stop all automated publication immediately."}
-        </p>
-
-        <label className="block space-y-1">
-          <span className="text-xs text-zinc-500">
-            Reason (required, recorded in the audit log)
-          </span>
-          <input
-            value={killSwitchReason}
-            onChange={(event) => setKillSwitchReason(event.target.value)}
-            placeholder={
-              globalKillSwitchEngaged
-                ? "e.g. Upstream source issue resolved"
-                : "e.g. Source feed is publishing bad data"
-            }
-            className="w-full max-w-xl rounded border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-          />
-        </label>
-
-        <button
-          type="button"
-          disabled={reasonTooShort || killSwitchMutation.isPending}
-          onClick={() => killSwitchMutation.mutate(!globalKillSwitchEngaged)}
-          className={`rounded px-3 py-2 text-sm font-medium text-white disabled:opacity-40 ${
-            globalKillSwitchEngaged ? "bg-green-700" : "bg-red-700"
-          }`}
+      <div className="space-y-8">
+        <section
+          className={cn(
+            "rounded-[var(--radius-card)] border p-5",
+            globalKillSwitchEngaged ? "border-destructive/40 bg-destructive/8" : "bg-card",
+          )}
         >
-          {killSwitchMutation.isPending
-            ? "Applying..."
-            : globalKillSwitchEngaged
-              ? "Release kill switch"
-              : "Engage kill switch"}
-        </button>
-      </section>
+          <div className="flex flex-wrap items-center gap-3">
+            <Eyebrow className={globalKillSwitchEngaged ? "text-destructive" : undefined}>
+              Global kill switch
+            </Eyebrow>
+            <Badge variant={globalKillSwitchEngaged ? "destructive" : "success"}>
+              {globalKillSwitchEngaged ? <OctagonX aria-hidden /> : <ShieldCheck aria-hidden />}
+              {globalKillSwitchEngaged ? "engaged" : "released"}
+            </Badge>
+          </div>
 
-      {actionError ? <p className="text-sm text-red-600">{actionError}</p> : null}
-      {actionNotice ? <p className="text-sm text-green-700">{actionNotice}</p> : null}
+          <p className="mt-3 max-w-2xl text-sm">
+            {globalKillSwitchEngaged
+              ? "Automatic publishing is stopped across every category. Editors can still publish a report manually after approving it."
+              : "Automatic publishing is running. Engage the switch to stop all automated publication immediately."}
+          </p>
 
-      <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-sm">
-          <thead className="bg-zinc-50 text-left text-xs tracking-wide text-zinc-500 uppercase dark:bg-zinc-950">
-            <tr>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Minimum evidence</th>
-              <th className="px-4 py-3">Automatic publishing</th>
-              <th className="px-4 py-3">Manual review</th>
-              <th className="px-4 py-3">Active</th>
-            </tr>
-          </thead>
-          <tbody>
-            {policies.map((policy) => (
-              <tr
-                key={policy.id}
-                className="border-t border-zinc-200 align-middle dark:border-zinc-800"
-              >
-                <td className="px-4 py-3 font-medium">{policy.category}</td>
-                <td className="px-4 py-3">
-                  <select
-                    value={policy.minimumEvidenceLevel}
-                    onChange={(event) =>
-                      updateMutation.mutate({
-                        id: policy.id,
-                        patch: { minimumEvidenceLevel: event.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                  >
-                    {EVIDENCE_LEVELS.map((level) => (
-                      <option key={level} value={level}>
-                        {level}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-4 py-3">
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={policy.automaticPublishEnabled}
-                      onChange={(event) =>
-                        updateMutation.mutate({
-                          id: policy.id,
-                          patch: { automaticPublishEnabled: event.target.checked },
-                        })
-                      }
-                    />
-                    <span className="text-xs text-zinc-500">
-                      {policy.automaticPublishEnabled ? "enabled" : "disabled"}
-                    </span>
-                  </label>
-                </td>
-                <td className="px-4 py-3">
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={policy.requiresManualReview}
-                      onChange={(event) =>
-                        updateMutation.mutate({
-                          id: policy.id,
-                          patch: { requiresManualReview: event.target.checked },
-                        })
-                      }
-                    />
-                    <span className="text-xs text-zinc-500">
-                      {policy.requiresManualReview ? "required" : "not required"}
-                    </span>
-                  </label>
-                </td>
-                <td className="px-4 py-3">
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={policy.isActive}
-                      onChange={(event) =>
-                        updateMutation.mutate({
-                          id: policy.id,
-                          patch: { isActive: event.target.checked },
-                        })
-                      }
-                    />
-                    <span className="text-xs text-zinc-500">
-                      {policy.isActive ? "active" : "inactive"}
-                    </span>
-                  </label>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {policies.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-zinc-500">No editorial policies are configured.</p>
-        ) : null}
-      </section>
-    </div>
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <Field
+              label="Reason (required, recorded in the audit log)"
+              htmlFor="kill-switch-reason"
+              className="w-full max-w-xl"
+            >
+              <Input
+                id="kill-switch-reason"
+                value={killSwitchReason}
+                onChange={(event) => setKillSwitchReason(event.target.value)}
+                placeholder={
+                  globalKillSwitchEngaged
+                    ? "e.g. Upstream source issue resolved"
+                    : "e.g. Source feed is publishing bad data"
+                }
+              />
+            </Field>
+
+            <Button
+              type="button"
+              variant={globalKillSwitchEngaged ? "default" : "destructive"}
+              disabled={reasonTooShort || killSwitchMutation.isPending}
+              onClick={() => killSwitchMutation.mutate(!globalKillSwitchEngaged)}
+            >
+              {killSwitchMutation.isPending ? (
+                <Loader2 className="animate-spin" aria-hidden />
+              ) : null}
+              {killSwitchMutation.isPending
+                ? "Applying…"
+                : globalKillSwitchEngaged
+                  ? "Release kill switch"
+                  : "Engage kill switch"}
+            </Button>
+          </div>
+        </section>
+
+        <ActionResult error={actionError} notice={actionNotice} />
+
+        <DataTable
+          columns={[
+            "Category",
+            "Minimum evidence",
+            "Automatic publishing",
+            "Manual review",
+            "Active",
+          ]}
+        >
+          {policies.map((policy) => (
+            <Row key={policy.id}>
+              <Cell className="font-medium">{policy.category}</Cell>
+              <Cell>
+                <Select
+                  aria-label={`Minimum evidence for ${policy.category}`}
+                  value={policy.minimumEvidenceLevel}
+                  className="w-36"
+                  onChange={(event) =>
+                    updateMutation.mutate({
+                      id: policy.id,
+                      patch: { minimumEvidenceLevel: event.target.value },
+                    })
+                  }
+                >
+                  {EVIDENCE_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </Select>
+              </Cell>
+              <Cell>
+                <PolicyToggle
+                  checked={policy.automaticPublishEnabled}
+                  describedBy={`Automatic publishing for ${policy.category}`}
+                  onLabel="enabled"
+                  offLabel="disabled"
+                  onChange={(next) =>
+                    updateMutation.mutate({
+                      id: policy.id,
+                      patch: { automaticPublishEnabled: next },
+                    })
+                  }
+                />
+              </Cell>
+              <Cell>
+                <PolicyToggle
+                  checked={policy.requiresManualReview}
+                  describedBy={`Manual review for ${policy.category}`}
+                  onLabel="required"
+                  offLabel="not required"
+                  onChange={(next) =>
+                    updateMutation.mutate({
+                      id: policy.id,
+                      patch: { requiresManualReview: next },
+                    })
+                  }
+                />
+              </Cell>
+              <Cell>
+                <PolicyToggle
+                  checked={policy.isActive}
+                  describedBy={`Policy active for ${policy.category}`}
+                  onLabel="active"
+                  offLabel="inactive"
+                  onChange={(next) =>
+                    updateMutation.mutate({ id: policy.id, patch: { isActive: next } })
+                  }
+                />
+              </Cell>
+            </Row>
+          ))}
+
+          {policies.length === 0 ? (
+            <EmptyRow colSpan={5}>No editorial policies are configured.</EmptyRow>
+          ) : null}
+        </DataTable>
+      </div>
+    </>
   );
 }

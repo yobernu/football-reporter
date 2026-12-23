@@ -2,6 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { ArrowUpRight, OctagonX } from "lucide-react";
+import { Callout, PageHeader } from "@/components/admin/primitives";
+import { Eyebrow } from "@/components/news/primitives";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { apiFetch } from "../../../lib/api-client";
 
 interface OperationsResponse {
@@ -25,29 +31,45 @@ function Metric({
   value,
   detail,
   href,
-  tone = "default",
+  loading,
+  attention = false,
 }: {
   label: string;
   value: number | string;
   detail?: string;
   href?: string;
-  tone?: "default" | "warning";
+  loading: boolean;
+  attention?: boolean;
 }) {
-  const card = (
+  const body = (
     <div
-      className={`h-full rounded-lg border p-5 ${
-        tone === "warning"
-          ? "border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40"
-          : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-      } ${href ? "transition hover:border-zinc-400 dark:hover:border-zinc-600" : ""}`}
+      className={cn(
+        "bg-card flex h-full flex-col justify-between gap-6 rounded-[var(--radius-card)] border p-5 transition-colors",
+        attention && "border-warning/45 bg-warning/5",
+        href && "hover:border-foreground/25",
+      )}
     >
-      <div className="text-xs font-medium text-zinc-500 uppercase">{label}</div>
-      <div className="mt-2 text-3xl font-semibold">{value}</div>
-      {detail ? <div className="mt-1 text-xs text-zinc-500">{detail}</div> : null}
+      <Eyebrow muted={!attention}>{label}</Eyebrow>
+      <div className="space-y-1">
+        {loading ? (
+          <Skeleton className="h-9 w-16" />
+        ) : (
+          <p className="text-[2.25rem] leading-none font-semibold tracking-tight tabular-nums">
+            {value}
+          </p>
+        )}
+        {detail ? <p className="text-muted-foreground text-xs">{detail}</p> : null}
+      </div>
     </div>
   );
 
-  return href ? <Link href={href}>{card}</Link> : card;
+  return href ? (
+    <Link href={href} className="group block h-full">
+      {body}
+    </Link>
+  ) : (
+    body
+  );
 }
 
 export default function AdminOverviewPage() {
@@ -58,87 +80,119 @@ export default function AdminOverviewPage() {
   });
 
   const summary = ops.data?.summary;
+  const loading = ops.isLoading;
   const dash = "—";
 
   return (
-    <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">Newsroom Overview</h1>
-        <p className="text-sm text-zinc-500">
-          Pipeline state from collection through to publication.
-        </p>
-      </header>
+    <>
+      <PageHeader
+        eyebrow="Overview"
+        title="The newsroom"
+        accent="right now"
+        description="Pipeline state from collection through to publication. Figures refresh every thirty seconds."
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/" target="_blank" rel="noreferrer">
+              Public site
+              <ArrowUpRight aria-hidden />
+            </Link>
+          </Button>
+        }
+      />
 
-      {summary?.killSwitchEngaged ? (
-        <div className="rounded-lg border border-red-300 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/40">
-          <p className="text-sm font-medium text-red-800 dark:text-red-200">
-            The global kill switch is engaged. Nothing publishes automatically.
-          </p>
-          <Link href="/admin/policies" className="mt-1 inline-block text-xs underline">
-            Review editorial policies
-          </Link>
-        </div>
-      ) : null}
+      <div className="space-y-10">
+        {summary?.killSwitchEngaged ? (
+          <div className="border-destructive/40 bg-destructive/8 flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border p-5">
+            <div className="flex items-start gap-3">
+              <OctagonX className="text-destructive mt-0.5 size-5 shrink-0" aria-hidden />
+              <div className="space-y-1">
+                <p className="text-destructive text-sm font-semibold">
+                  The global kill switch is engaged.
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  Nothing publishes automatically. Editors can still publish an approved report by
+                  hand.
+                </p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin/policies">Review policies</Link>
+            </Button>
+          </div>
+        ) : null}
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">Editorial</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Metric
-            label="Awaiting review"
-            value={summary?.reportsAwaitingReview ?? dash}
-            detail="Reports a human still has to decide on"
-            href="/admin/reports"
-            tone={(summary?.reportsAwaitingReview ?? 0) > 0 ? "warning" : "default"}
-          />
-          <Metric
-            label="Open stories"
-            value={summary?.storiesOpen ?? dash}
-            detail="Grouped and still developing"
-            href="/admin/stories"
-          />
-          <Metric
-            label="Published articles"
-            value={summary?.reportsPublished ?? dash}
-            detail="Live on the public site"
-          />
-        </div>
-      </section>
+        <section>
+          <Eyebrow index={1} className="mb-4">
+            Editorial
+          </Eyebrow>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Metric
+              loading={loading}
+              label="Awaiting review"
+              value={summary?.reportsAwaitingReview ?? dash}
+              detail="Reports a human still has to decide on"
+              href="/admin/reports"
+              attention={(summary?.reportsAwaitingReview ?? 0) > 0}
+            />
+            <Metric
+              loading={loading}
+              label="Open stories"
+              value={summary?.storiesOpen ?? dash}
+              detail="Grouped and still developing"
+              href="/admin/stories"
+            />
+            <Metric
+              loading={loading}
+              label="Published articles"
+              value={summary?.reportsPublished ?? dash}
+              detail="Live on the public site"
+            />
+          </div>
+        </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">Ingestion</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Metric
-            label="Active sources"
-            value={summary ? `${summary.sourcesActive}/${summary.sourcesTotal}` : dash}
-            detail={
-              summary && summary.sourcesFailing > 0
-                ? `${summary.sourcesFailing} failing their last fetch`
-                : "All collecting normally"
-            }
-            href="/admin/sources"
-            tone={(summary?.sourcesFailing ?? 0) > 0 ? "warning" : "default"}
-          />
-          <Metric
-            label="News items"
-            value={summary?.newsItemsTotal ?? dash}
-            detail={summary ? `${summary.newsItemsPending} still in the pipeline` : undefined}
-            href="/admin/news"
-          />
-          <Metric
-            label="Failed jobs"
-            value={summary?.jobsFailed ?? dash}
-            detail={summary ? `${summary.jobsPending} pending` : undefined}
-            href="/admin/operations"
-            tone={(summary?.jobsFailed ?? 0) > 0 ? "warning" : "default"}
-          />
-        </div>
-      </section>
+        <section>
+          <Eyebrow index={2} className="mb-4">
+            Ingestion
+          </Eyebrow>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Metric
+              loading={loading}
+              label="Active sources"
+              value={summary ? `${summary.sourcesActive}/${summary.sourcesTotal}` : dash}
+              detail={
+                summary && summary.sourcesFailing > 0
+                  ? `${summary.sourcesFailing} failing their last fetch`
+                  : "All collecting normally"
+              }
+              href="/admin/sources"
+              attention={(summary?.sourcesFailing ?? 0) > 0}
+            />
+            <Metric
+              loading={loading}
+              label="News items"
+              value={summary?.newsItemsTotal ?? dash}
+              detail={summary ? `${summary.newsItemsPending} still in the pipeline` : undefined}
+              href="/admin/news"
+            />
+            <Metric
+              loading={loading}
+              label="Failed jobs"
+              value={summary?.jobsFailed ?? dash}
+              detail={summary ? `${summary.jobsPending} pending` : undefined}
+              href="/admin/operations"
+              attention={(summary?.jobsFailed ?? 0) > 0}
+            />
+          </div>
+        </section>
 
-      {ops.isError ? (
-        <p className="text-sm text-red-600">
-          {ops.error instanceof Error ? ops.error.message : "Operations data could not be loaded."}
-        </p>
-      ) : null}
-    </div>
+        {ops.isError ? (
+          <Callout tone="danger">
+            {ops.error instanceof Error
+              ? ops.error.message
+              : "Operations data could not be loaded."}
+          </Callout>
+        ) : null}
+      </div>
+    </>
   );
 }
