@@ -85,6 +85,34 @@ export const DEFAULT_JOB_OPTIONS: JobsOptions = {
   removeOnFail: { count: 500 },
 };
 
+/**
+ * Builds a deduplication id for a job.
+ *
+ * BullMQ rejects a custom job id that contains a colon, with one exception it kept for
+ * backwards compatibility: an id that splits into exactly three colon-separated parts is
+ * allowed. Two-part ids like `normalize:<uuid>` therefore throw at enqueue time, while
+ * three-part ids like `sched:<uuid>:<bucket>` happen to pass — a difference nothing in a
+ * type signature or a unit test would show you, because the rule lives inside `queue.add`.
+ * BullMQ's own source marks the exception for removal in its next breaking change.
+ *
+ * So no caller builds these by hand. Parts are joined with a hyphen, and a part carrying a
+ * colon is rejected here, where the stack trace still points at the caller.
+ */
+export function jobKey(...parts: Array<string | number>): string {
+  const rendered = parts.map((part) => String(part));
+
+  for (const part of rendered) {
+    if (part.includes(":")) {
+      throw new Error(`Job key part must not contain ":" (got ${JSON.stringify(part)})`);
+    }
+    if (part.length === 0) {
+      throw new Error("Job key parts must not be empty");
+    }
+  }
+
+  return rendered.join("-");
+}
+
 export function createQueue<TData>(name: string, connection = getRedisConnection()): Queue<TData> {
   return new Queue<TData>(name, {
     connection,

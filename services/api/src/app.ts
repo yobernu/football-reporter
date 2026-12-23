@@ -6,6 +6,7 @@ import {
   type ReportPublishPayload,
   type SourceCollectPayload,
   createQueue,
+  jobKey,
 } from "@football-reporter/queue";
 import { Elysia } from "elysia";
 import { createAuth } from "./auth";
@@ -36,7 +37,7 @@ function createBullMqEnqueuer(): SourceCollectEnqueuer {
   return {
     async enqueue(payload) {
       await queue.add("collect", payload, {
-        jobId: payload.processingJobId ?? `collect:${payload.sourceId}:${Date.now()}`,
+        jobId: payload.processingJobId ?? jobKey("collect", payload.sourceId, Date.now()),
       });
     },
   };
@@ -48,12 +49,12 @@ function createBullMqReportEnqueuer(): ReportPublishEnqueuer {
   return {
     async enqueuePublish(payload) {
       await publishQueue.add("publish", payload, {
-        jobId: `report-publish:${payload.reportId}:${Date.now()}`,
+        jobId: jobKey("report-publish", payload.reportId, Date.now()),
       });
     },
     async enqueueCorrection(payload) {
       await correctQueue.add("correct", payload, {
-        jobId: `report-correct:${payload.reportId}:${Date.now()}`,
+        jobId: jobKey("report-correct", payload.reportId, Date.now()),
       });
     },
   };

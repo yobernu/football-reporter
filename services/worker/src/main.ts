@@ -10,6 +10,7 @@ import {
   type SourceCollectPayload,
   type StoryJobPayload,
   createQueue,
+  jobKey,
   createWorker,
   newsItemJobPayloadSchema,
   reportCorrectPayloadSchema,
@@ -67,7 +68,7 @@ const collectWorker = createWorker<SourceCollectPayload>(
       await newsNormalizeQueue.add(
         "normalize",
         { newsItemId },
-        { jobId: `normalize:${newsItemId}` },
+        { jobId: jobKey("normalize", newsItemId) },
       );
     }
 
@@ -84,7 +85,7 @@ const normalizeWorker = createWorker<NewsItemJobPayload>(
     await newsDeduplicateQueue.add(
       "deduplicate",
       { newsItemId: item.id },
-      { jobId: `deduplicate:${item.id}` },
+      { jobId: jobKey("deduplicate", item.id) },
     );
     return { newsItemId: item.id, status: item.processingStatus };
   },
@@ -102,7 +103,7 @@ const deduplicateWorker = createWorker<NewsItemJobPayload>(
       await newsClassifyQueue.add(
         "classify",
         { newsItemId: item.id },
-        { jobId: `classify:${item.id}` },
+        { jobId: jobKey("classify", item.id) },
       );
     }
 
@@ -124,7 +125,7 @@ const classifyWorker = createWorker<NewsItemJobPayload>(
       await storyMatchQueue.add(
         "match",
         { newsItemId: payload.newsItemId },
-        { jobId: `story-match:${payload.newsItemId}` },
+        { jobId: jobKey("story-match", payload.newsItemId) },
       );
     }
     return result;
@@ -143,7 +144,7 @@ const storyMatchWorker = createWorker<NewsItemJobPayload>(
       await storyEvidenceQueue.add(
         "evaluate",
         { storyId: result.storyId },
-        { jobId: `story-evidence:${result.storyId}:${bucket}` },
+        { jobId: jobKey("story-evidence", result.storyId, bucket) },
       );
     }
     return result;
@@ -163,7 +164,7 @@ const storyEvidenceWorker = createWorker<StoryJobPayload>(
       await reportGenerateQueue.add(
         "generate",
         { storyId: payload.storyId },
-        { jobId: `report-generate:${payload.storyId}` },
+        { jobId: jobKey("report-generate", payload.storyId) },
       );
     }
 
@@ -182,7 +183,7 @@ const reportGenerateWorker = createWorker<StoryJobPayload>(
       await reportValidateQueue.add(
         "validate",
         { reportId: result.reportId },
-        { jobId: `report-validate:${result.reportId}` },
+        { jobId: jobKey("report-validate", result.reportId) },
       );
     }
 
@@ -203,7 +204,7 @@ const reportValidateWorker = createWorker<ReportJobPayload>(
       await reportPublishQueue.add(
         "publish",
         { reportId: payload.reportId, trigger: "automatic" },
-        { jobId: `report-publish:${payload.reportId}` },
+        { jobId: jobKey("report-publish", payload.reportId) },
       );
     }
 
@@ -285,7 +286,7 @@ async function scheduleSweep() {
     await sourceCollectQueue.add(
       "collect",
       { sourceId: source.id, triggeredBy: "scheduler" },
-      { jobId: `sched:${source.id}:${bucket}` },
+      { jobId: jobKey("sched", source.id, bucket) },
     );
   }
 }
