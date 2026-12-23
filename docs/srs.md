@@ -1502,26 +1502,27 @@ Test these main flows:
 
 ### 14.4 Acceptance Criteria
 
-The release must satisfy the following:
+The release must satisfy the following. Each item is verified by an automated test;
+see [ACCEPTANCE.md](./ACCEPTANCE.md) for the criterion-to-test map.
 
-- [ ] Admin can configure the six initial clubs.
-- [ ] Admin can add and deactivate sources.
-- [ ] RSS sources can be collected.
-- [ ] Collection failures are recorded.
-- [ ] Duplicate news items are detected.
-- [ ] Related news items can be grouped into stories.
-- [ ] Story evidence is traceable to original sources.
-- [ ] Transfer stages are distinguished.
-- [ ] AI output follows a validated schema.
-- [ ] Unsupported AI output cannot be automatically published.
-- [ ] Weak and conflicting evidence is held.
-- [ ] Eligible reports can be automatically published.
-- [ ] Public readers can browse articles and team pages.
-- [ ] Public readers can browse transfer news.
-- [ ] Administrators can edit and retract articles.
-- [ ] Failed jobs can be retried.
-- [ ] Duplicate publication is prevented.
-- [ ] No X integration is required.
+- [x] Admin can configure the six initial clubs.
+- [x] Admin can add and deactivate sources.
+- [x] RSS sources can be collected.
+- [x] Collection failures are recorded.
+- [x] Duplicate news items are detected.
+- [x] Related news items can be grouped into stories.
+- [x] Story evidence is traceable to original sources.
+- [x] Transfer stages are distinguished.
+- [x] AI output follows a validated schema.
+- [x] Unsupported AI output cannot be automatically published.
+- [x] Weak and conflicting evidence is held.
+- [x] Eligible reports can be automatically published.
+- [x] Public readers can browse articles and team pages.
+- [x] Public readers can browse transfer news.
+- [x] Administrators can edit and retract articles.
+- [x] Failed jobs can be retried.
+- [x] Duplicate publication is prevented.
+- [x] No X integration is required.
 
 ---
 

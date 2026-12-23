@@ -26,6 +26,7 @@ import { evaluateStoryEvidence } from "../src/jobs/evaluate-story-evidence";
 import { generateReportForStory } from "../src/jobs/generate-report";
 import { matchNewsItemToStory } from "../src/jobs/match-story";
 import { normalizeNewsItemById } from "../src/jobs/normalize-news-item";
+import { findDueSources } from "../src/jobs/schedule-sources";
 import { publishReportById } from "../src/jobs/publish-report";
 import { validateReportById } from "../src/jobs/validate-report";
 
@@ -650,6 +651,49 @@ describe("End-to-end flows A–E", () => {
     expect(stored?.lastError).toContain("503");
 
     await db.delete(processingJobs).where(eq(processingJobs.id, job?.id as string));
+  });
+
+  it("stops collecting a source once it is deactivated, and resumes when it is not", async () => {
+    const provider = new ScriptedProvider();
+    const source = await createSource({ name: "Deactivated Feed", reliability: "high" });
+    const stamp = Date.now();
+
+    const item = () => ({
+      notModified: false as const,
+      httpStatus: 200,
+      items: [
+        feedItem({
+          url: `https://deactivated.example.com/item-${stamp}-${Math.random()}`,
+          title: "Arsenal confirm a change to their matchday ticketing arrangements",
+          description: "The club published the details on Tuesday.",
+        }),
+      ],
+    });
+    provider.script(source.endpointUrl, [item, item]);
+
+    await db.update(sources).set({ isActive: false }).where(eq(sources.id, source.id));
+
+    // The scheduler does not offer it, and a job that reaches the collector is a no-op.
+    const dueWhileInactive = await findDueSources(db);
+    expect(dueWhileInactive.some((candidate) => candidate.id === source.id)).toBe(false);
+
+    const skipped = await collectSourceOnce(db, [provider], source.id);
+    expect(skipped.itemsCreated).toBe(0);
+
+    const logsWhileInactive = await db
+      .select({ id: sourceFetchLogs.id })
+      .from(sourceFetchLogs)
+      .where(eq(sourceFetchLogs.sourceId, source.id));
+    expect(logsWhileInactive).toHaveLength(0);
+
+    // Reactivating restores collection with no other change.
+    await db.update(sources).set({ isActive: true }).where(eq(sources.id, source.id));
+
+    const dueAgain = await findDueSources(db);
+    expect(dueAgain.some((candidate) => candidate.id === source.id)).toBe(true);
+
+    const collected = await collectSourceOnce(db, [provider], source.id);
+    expect(collected.itemsCreated).toBe(1);
   });
 
   it("never writes evidence that is not grounded in a stored news item (BR-005)", async () => {

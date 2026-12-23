@@ -350,6 +350,18 @@ describe("Phase 5 public website API", () => {
     expect(body.articles.every((article) => article.publishedAt !== null)).toBe(true);
   });
 
+  it("lists transfer news on the transfers page", async () => {
+    const res = await request("/api/v1/transfers?pageSize=50");
+    expect(res.status).toBe(200);
+
+    const body = (await res.json()) as {
+      articles: Array<{ slug: string; primaryCategory: string }>;
+    };
+
+    expect(body.articles.some((article) => article.slug === publishedSlug)).toBe(true);
+    expect(body.articles.every((article) => article.primaryCategory === "transfers")).toBe(true);
+  });
+
   it("filters club pages by team slug and returns empty for an unknown club", async () => {
     const arsenal = await request("/api/v1/teams/arsenal/articles?pageSize=50");
     const arsenalBody = (await arsenal.json()) as { articles: Array<{ slug: string }> };
