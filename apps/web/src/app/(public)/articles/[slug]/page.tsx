@@ -1,21 +1,23 @@
 import { APP_NAME } from "@football-reporter/core";
+import { ExternalLink, Info, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fetchArticle, fetchRelatedArticles } from "../../../../features/public/api";
-import {
-  ArticleCard,
-  ConfirmationBadge,
-  CorrectedBadge,
-  SectionHeading,
-} from "../../../../features/public/components";
+import { ArticleList } from "@/components/news/article-card";
+import { ConfirmationBadge, CorrectedBadge } from "@/components/news/confirmation-badge";
+import { Container, Section, SectionHeader } from "@/components/news/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { fetchArticle, fetchRelatedArticles } from "@/features/public/api";
 import {
   categoryName,
   confirmationLabel,
   formatPublishedAt,
   toParagraphs,
   transferStageLabel,
-} from "../../../../features/public/formatting";
+} from "@/features/public/formatting";
 
 export const dynamic = "force-dynamic";
 
@@ -61,138 +63,152 @@ export default async function ArticlePage({ params }: PageProps) {
   const paragraphs = toParagraphs(article.body);
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <article className="min-w-0">
-        <nav className="text-xs text-zinc-500" aria-label="Breadcrumb">
-          <Link href="/" className="hover:underline">
+    <article>
+      <Container width="prose" className="px-0">
+        <nav
+          className="text-muted-foreground mb-6 flex items-center gap-2 font-mono text-[0.7rem]"
+          aria-label="Breadcrumb"
+        >
+          <Link href="/" className="hover:text-foreground transition-colors">
             Home
           </Link>
-          <span className="mx-1.5">/</span>
-          <Link href={`/category/${article.primaryCategory}`} className="hover:underline">
-            {categoryName(article.primaryCategory)}
+          <span aria-hidden>/</span>
+          <Link
+            href={`/category/${article.primaryCategory}`}
+            className="text-primary hover:underline"
+          >
+            {categoryName(article.primaryCategory).toUpperCase()}
           </Link>
         </nav>
 
-        <header className="mt-3 space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <ConfirmationBadge status={article.confirmationStatus} size="md" />
-            {stage ? (
-              <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                {stage}
-              </span>
-            ) : null}
+        <header className="space-y-5">
+          <h1 className="text-3xl leading-[1.14] font-semibold sm:text-[2.75rem]">
+            {article.title}
+          </h1>
+
+          <p className="text-muted-foreground text-lg leading-relaxed">{article.summary}</p>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <ConfirmationBadge status={article.confirmationStatus} />
+            {stage ? <Badge variant="secondary">{stage}</Badge> : null}
             {article.isCorrected ? <CorrectedBadge /> : null}
+            <Separator orientation="vertical" className="h-4" />
+            <time className="text-muted-foreground font-mono text-[0.7rem]">
+              {formatPublishedAt(article.publishedAt)} UTC
+            </time>
           </div>
-
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{article.title}</h1>
-          <p className="text-lg text-zinc-600 dark:text-zinc-400">{article.summary}</p>
-
-          <p className="text-xs text-zinc-500">
-            Published {formatPublishedAt(article.publishedAt)} UTC
-          </p>
-
-          <p className="rounded-lg border-l-4 border-zinc-300 bg-zinc-50 px-4 py-3 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-            <strong className="font-semibold">{confirmation.label}.</strong> {confirmation.note}
-          </p>
         </header>
 
+        {/* The confirmation level is restated in words, so it cannot be missed. */}
+        <Card className="bg-accent/50 border-primary/20 mt-8 flex-row gap-3 p-4">
+          <Info aria-hidden className="text-primary mt-0.5 size-4 shrink-0" />
+          <p className="text-sm leading-relaxed">
+            <strong className="font-semibold">{confirmation.label}.</strong>{" "}
+            <span className="text-muted-foreground">{confirmation.note}</span>
+          </p>
+        </Card>
+
         {corrections.length > 0 ? (
-          <section
-            className="mt-6 rounded-lg border border-violet-300 bg-violet-50 p-4 dark:border-violet-900 dark:bg-violet-950/40"
-            aria-label="Corrections"
-          >
-            <h2 className="text-sm font-semibold text-violet-900 dark:text-violet-200">
-              Correction notice
-            </h2>
+          <Card className="border-warning/30 bg-warning/8 mt-4 p-4" aria-label="Corrections">
+            <p className="eyebrow text-warning">Correction notice</p>
             <ul className="mt-2 space-y-2">
               {corrections.map((correction, index) => (
                 <li
                   key={`${correction.correctedAt ?? "correction"}-${index}`}
-                  className="text-sm text-violet-900 dark:text-violet-200"
+                  className="text-sm leading-relaxed"
                 >
                   {correction.reason ?? "This article was corrected."}
                   {correction.correctedAt ? (
-                    <span className="ml-1 text-xs opacity-80">
-                      ({formatPublishedAt(correction.correctedAt)} UTC)
+                    <span className="text-muted-foreground ml-1.5 font-mono text-[0.7rem]">
+                      {formatPublishedAt(correction.correctedAt)} UTC
                     </span>
                   ) : null}
                 </li>
               ))}
             </ul>
-          </section>
+          </Card>
         ) : null}
 
-        <div className="mt-8 space-y-5 text-base leading-relaxed text-zinc-800 dark:text-zinc-200">
+        <div className="mt-10 space-y-6 text-[1.0625rem] leading-[1.75] text-foreground/90">
           {paragraphs.map((paragraph, index) => (
             <p key={`paragraph-${index}`}>{paragraph}</p>
           ))}
         </div>
 
-        <section className="mt-10 rounded-lg border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
-            How this article was produced
-          </h2>
-          <p className="mt-2 text-zinc-700 dark:text-zinc-300">{aiDisclosure}</p>
-        </section>
-      </article>
+        {teams.length > 0 ? (
+          <div className="mt-10 flex flex-wrap items-center gap-2">
+            <span className="eyebrow eyebrow-muted mr-1">Clubs</span>
+            {teams.map((team) => (
+              <Button key={team.slug} variant="outline" size="sm" asChild>
+                <Link href={`/clubs/${team.slug}`}>{team.name}</Link>
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </Container>
 
-      <aside className="space-y-8">
-        <section className="space-y-2">
-          <SectionHeading title="Sources" />
+      <Container width="prose" className="px-0">
+        <Separator className="my-12" />
+
+        <section className="space-y-4">
+          <SectionHeader
+            index={1}
+            eyebrow="Sources"
+            title="Where this"
+            accent="came from"
+            className="mb-4"
+          />
+
           {sources.length > 0 ? (
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {sources.map((source) => (
-                <li
-                  key={source.originalUrl}
-                  className="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800"
-                >
-                  <p className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-                    {source.sourceName}
-                  </p>
-                  <a
-                    href={source.originalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="mt-1 block font-medium hover:underline"
-                  >
-                    {source.originalTitle}
-                  </a>
-                  {source.attributionText ? (
-                    <p className="mt-1 text-xs text-zinc-500">{source.attributionText}</p>
-                  ) : null}
-                  {source.publishedAt ? (
-                    <p className="mt-1 text-xs text-zinc-500">
-                      {formatPublishedAt(source.publishedAt)} UTC
-                    </p>
-                  ) : null}
+                <li key={source.originalUrl}>
+                  <Card className="group p-4 transition-colors hover:border-primary/40">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 space-y-1">
+                        <p className="eyebrow">{source.sourceName}</p>
+                        <a
+                          href={source.originalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow"
+                          className="group-hover:text-primary block text-sm font-medium transition-colors"
+                        >
+                          {source.originalTitle}
+                        </a>
+                        {source.attributionText ? (
+                          <p className="text-muted-foreground text-xs">{source.attributionText}</p>
+                        ) : null}
+                      </div>
+                      <ExternalLink
+                        aria-hidden
+                        className="text-muted-foreground mt-0.5 size-3.5 shrink-0"
+                      />
+                    </div>
+                    {source.publishedAt ? (
+                      <p className="text-muted-foreground mt-2 font-mono text-[0.65rem]">
+                        {formatPublishedAt(source.publishedAt)} UTC
+                      </p>
+                    ) : null}
+                  </Card>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="py-3 text-sm text-zinc-500">No sources listed.</p>
+            <p className="text-muted-foreground text-sm">No sources listed.</p>
           )}
         </section>
 
-        {teams.length > 0 ? (
-          <section className="space-y-2">
-            <SectionHeading title="Clubs" />
-            <div className="flex flex-wrap gap-2">
-              {teams.map((team) => (
-                <Link
-                  key={team.slug}
-                  href={`/clubs/${team.slug}`}
-                  className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                >
-                  {team.name}
-                </Link>
-              ))}
-            </div>
-          </section>
-        ) : null}
+        <Card className="panel-ink mt-6 flex-row gap-3 border-transparent p-5">
+          <Sparkles aria-hidden className="text-primary mt-0.5 size-4 shrink-0" />
+          <div className="space-y-1.5">
+            <p className="eyebrow">How this article was produced</p>
+            <p className="text-sm leading-relaxed opacity-80">{aiDisclosure}</p>
+          </div>
+        </Card>
+      </Container>
 
-        <RelatedArticles slug={article.slug} />
-      </aside>
-    </div>
+      <RelatedArticles slug={article.slug} />
+    </article>
   );
 }
 
@@ -204,13 +220,11 @@ async function RelatedArticles({ slug }: { slug: string }) {
   }
 
   return (
-    <section className="space-y-2">
-      <SectionHeading title="Related" />
-      <ul>
-        {articles.map((article) => (
-          <ArticleCard key={article.id} article={article} variant="compact" />
-        ))}
-      </ul>
-    </section>
+    <Container width="prose" className="px-0">
+      <Section className="mt-14">
+        <SectionHeader index={2} eyebrow="Related" title="More on" accent="this story" />
+        <ArticleList articles={articles} numbered emptyMessage="" />
+      </Section>
+    </Container>
   );
 }

@@ -1,8 +1,14 @@
 import { APP_NAME, EDITORIAL_CATEGORIES } from "@football-reporter/core";
+import { Search as SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
-import { fetchTeams, searchArticles } from "../../../features/public/api";
-import { ArticleGrid, PaginationControls } from "../../../features/public/components";
-import { firstValue, pageNumber, type SearchParams } from "../../../features/public/page-params";
+import { ArticleGrid } from "@/components/news/article-card";
+import { PaginationControls } from "@/components/news/pagination";
+import { Eyebrow } from "@/components/news/primitives";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input, Select } from "@/components/ui/input";
+import { fetchTeams, searchArticles } from "@/features/public/api";
+import { firstValue, pageNumber, type SearchParams } from "@/features/public/page-params";
 
 export const dynamic = "force-dynamic";
 
@@ -28,74 +34,75 @@ export default async function SearchPage({
     ? await searchArticles(q, { page, category: category || undefined, team: team || undefined })
     : null;
 
-  const selectClass =
-    "rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900";
-
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-semibold tracking-tight">Search</h1>
+    <div className="space-y-8">
+      <header className="space-y-3">
+        <Eyebrow index={1}>Search</Eyebrow>
+        <h1 className="text-3xl font-semibold sm:text-4xl">
+          Find a <span className="serif-accent text-primary">story</span>
+        </h1>
       </header>
 
-      <form action="/search" className="flex flex-wrap items-end gap-3">
-        <div className="flex min-w-48 flex-1 flex-col gap-1">
-          <label htmlFor="q" className="text-xs font-medium text-zinc-500">
-            Keywords
-          </label>
-          <input
-            id="q"
-            name="q"
-            type="search"
-            defaultValue={q}
-            placeholder="Player, club, competition…"
-            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-          />
-        </div>
+      {/* A plain GET form: it works before any JavaScript loads. */}
+      <Card className="p-5">
+        <form action="/search" className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+          <div className="space-y-1.5">
+            <label htmlFor="q" className="eyebrow eyebrow-muted">
+              Keywords
+            </label>
+            <Input
+              id="q"
+              name="q"
+              type="search"
+              defaultValue={q}
+              placeholder="Player, club, competition…"
+            />
+          </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="category" className="text-xs font-medium text-zinc-500">
-            Category
-          </label>
-          <select id="category" name="category" defaultValue={category} className={selectClass}>
-            <option value="">All categories</option>
-            {EDITORIAL_CATEGORIES.map((item) => (
-              <option key={item.slug} value={item.slug}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
+          <div className="space-y-1.5">
+            <label htmlFor="category" className="eyebrow eyebrow-muted">
+              Category
+            </label>
+            <Select id="category" name="category" defaultValue={category}>
+              <option value="">All categories</option>
+              {EDITORIAL_CATEGORIES.map((item) => (
+                <option key={item.slug} value={item.slug}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="team" className="text-xs font-medium text-zinc-500">
-            Club
-          </label>
-          <select id="team" name="team" defaultValue={team} className={selectClass}>
-            <option value="">All clubs</option>
-            {teams.map((item) => (
-              <option key={item.slug} value={item.slug}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
+          <div className="space-y-1.5">
+            <label htmlFor="team" className="eyebrow eyebrow-muted">
+              Club
+            </label>
+            <Select id="team" name="team" defaultValue={team}>
+              <option value="">All clubs</option>
+              {teams.map((item) => (
+                <option key={item.slug} value={item.slug}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </div>
 
-        <button
-          type="submit"
-          className="rounded-md bg-zinc-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          Search
-        </button>
-      </form>
+          <Button type="submit">
+            <SearchIcon aria-hidden />
+            Search
+          </Button>
+        </form>
+      </Card>
 
       {result ? (
-        <>
-          <p className="text-sm text-zinc-500">
+        <div className="space-y-6">
+          <p className="text-muted-foreground font-mono text-xs">
             {result.pagination.total} {result.pagination.total === 1 ? "result" : "results"} for
             &ldquo;{result.query}&rdquo;
           </p>
           <ArticleGrid
             articles={result.articles}
+            columns={3}
             emptyMessage="No published articles match that search."
           />
           <PaginationControls
@@ -103,9 +110,11 @@ export default async function SearchPage({
             basePath="/search"
             extraParams={{ q, category, team }}
           />
-        </>
+        </div>
       ) : (
-        <p className="text-sm text-zinc-500">Enter a keyword to search published articles.</p>
+        <p className="text-muted-foreground text-sm">
+          Enter a keyword to search published articles.
+        </p>
       )}
     </div>
   );

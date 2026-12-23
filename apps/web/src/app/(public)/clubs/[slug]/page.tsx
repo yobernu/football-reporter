@@ -1,9 +1,12 @@
 import { APP_NAME } from "@football-reporter/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { fetchTeamArticles, fetchTeams } from "../../../../features/public/api";
-import { ArticleGrid, PaginationControls } from "../../../../features/public/components";
-import { pageNumber, type SearchParams } from "../../../../features/public/page-params";
+import { ArticleGrid } from "@/components/news/article-card";
+import { PaginationControls } from "@/components/news/pagination";
+import { Eyebrow } from "@/components/news/primitives";
+import { Card } from "@/components/ui/card";
+import { fetchTeamArticles, fetchTeams } from "@/features/public/api";
+import { pageNumber, type SearchParams } from "@/features/public/page-params";
 
 export const dynamic = "force-dynamic";
 
@@ -44,19 +47,26 @@ export default async function ClubPage({ params, searchParams }: PageProps) {
   const { articles, pagination } = await fetchTeamArticles(slug, { page });
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <p className="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
-          {team.country ?? "Club"}
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight">{team.name}</h1>
-        <p className="text-sm text-zinc-500">
-          {pagination.total} published {pagination.total === 1 ? "article" : "articles"}.
-        </p>
-      </header>
+    <div className="space-y-8">
+      <Card className="panel-ink flex-row items-center gap-5 border-transparent p-7">
+        <span
+          aria-hidden
+          className="bg-primary text-primary-foreground flex size-14 shrink-0 items-center justify-center rounded-[var(--radius)] font-mono text-lg font-semibold"
+        >
+          {team.shortName.slice(0, 3)}
+        </span>
+        <div className="space-y-1.5">
+          <Eyebrow>{team.country ?? "Club"}</Eyebrow>
+          <h1 className="text-2xl font-semibold sm:text-3xl">{team.name}</h1>
+          <p className="font-mono text-xs opacity-60">
+            {pagination.total} published {pagination.total === 1 ? "article" : "articles"}
+          </p>
+        </div>
+      </Card>
 
       <ArticleGrid
         articles={articles}
+        columns={3}
         emptyMessage={`No articles about ${team.name} have been published yet.`}
       />
       <PaginationControls pagination={pagination} basePath={`/clubs/${slug}`} />

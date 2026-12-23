@@ -1,5 +1,8 @@
 import { APP_NAME, BIG_SIX_CLUBS } from "@football-reporter/core";
 import type { Metadata } from "next";
+import { Container, Eyebrow, Section } from "@/components/news/primitives";
+import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 
 export const metadata: Metadata = {
   title: `About & editorial standards — ${APP_NAME}`,
@@ -33,37 +36,47 @@ const STANDARDS = [
 
 export default function AboutPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <header className="space-y-3">
-        <h1 className="text-3xl font-semibold tracking-tight">About {APP_NAME}</h1>
-        <p className="text-base text-zinc-600 dark:text-zinc-400">
-          {APP_NAME} is an AI-assisted newsroom covering{" "}
-          {BIG_SIX_CLUBS.map((club) => club.name).join(", ")} and selected major global football
-          news.
+    <Container width="prose" className="px-0">
+      <Section>
+        <Eyebrow index={1}>About</Eyebrow>
+        <h1 className="mt-3 text-3xl font-semibold sm:text-4xl">
+          An AI-assisted newsroom that shows its{" "}
+          <span className="serif-accent text-primary">working</span>
+        </h1>
+        <p className="text-muted-foreground mt-4 text-base leading-relaxed">
+          {APP_NAME} covers {BIG_SIX_CLUBS.map((club) => club.name).join(", ")} and selected major
+          global football news.
         </p>
-      </header>
+      </Section>
 
-      <section className="space-y-6">
-        <h2 className="text-sm font-semibold tracking-wider text-zinc-500 uppercase">
+      <Separator />
+
+      <Section className="pt-12">
+        <Eyebrow index={2} className="mb-6">
           Editorial standards
-        </h2>
-        {STANDARDS.map((standard) => (
-          <article key={standard.title} className="space-y-1.5">
-            <h3 className="text-lg font-semibold tracking-tight">{standard.title}</h3>
-            <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-              {standard.body}
-            </p>
-          </article>
-        ))}
-      </section>
+        </Eyebrow>
+        <div className="space-y-8">
+          {STANDARDS.map((standard, index) => (
+            <article key={standard.title} className="flex gap-5">
+              <span className="text-muted-foreground mt-1 shrink-0 font-mono text-xs">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="space-y-2">
+                <h2 className="text-lg font-semibold">{standard.title}</h2>
+                <p className="text-muted-foreground text-sm leading-relaxed">{standard.body}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </Section>
 
-      <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="text-sm font-semibold">Spotted a mistake?</h2>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+      <Card className="panel-ink border-transparent p-6">
+        <p className="eyebrow">Spotted a mistake?</p>
+        <p className="mt-2 text-sm leading-relaxed opacity-80">
           If an article misstates a fact or misattributes a report, tell us which article and what
           is wrong. Corrections are published on the article itself with the reason for the change.
         </p>
-      </section>
-    </div>
+      </Card>
+    </Container>
   );
 }

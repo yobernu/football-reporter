@@ -1,1 +1,161 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens follow the reference system at yeabhustles.com: a near-white paper
+ * background with white cards, a violet brand, a four-step radius scale, a mono eyebrow
+ * and a serif italic accent used only for emphasis inside headings.
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+
+  /* Radii are consumed as rounded-[var(--radius-card)] etc., so they are not
+     re-declared here; a self-referential @theme entry would shadow the :root value. */
+}
+
+:root {
+  --radius-compact: 0.625rem;
+  --radius: 0.875rem;
+  --radius-card: 1.125rem;
+  --radius-panel: 1.5rem;
+
+  --background: #f9f9fb;
+  --foreground: #171721;
+  --card: #ffffff;
+  --card-foreground: #171721;
+  --popover: #ffffff;
+  --popover-foreground: #171721;
+  --primary: #7549d2;
+  --primary-foreground: #fcfcfc;
+  --secondary: #191a24;
+  --secondary-foreground: #f1f1f4;
+  --muted: #f0f1f4;
+  --muted-foreground: #61626c;
+  --accent: #f0edff;
+  --accent-foreground: #482c84;
+  --destructive: #e40014;
+  --destructive-foreground: #fafafa;
+  --success: #0f7a52;
+  --success-foreground: #e9f7f1;
+  --warning: #8a5300;
+  --warning-foreground: #fdf3e3;
+  --border: #dfdfe4;
+  --input: #dfdfe4;
+  --ring: #7549d2;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #16171d;
+  --foreground: #e5e6ea;
+  --card: #1d1d24;
+  --card-foreground: #e5e6ea;
+  --popover: #1f2027;
+  --popover-foreground: #e5e6ea;
+  --primary: #af99fb;
+  --primary-foreground: #14151f;
+  --secondary: #1f2027;
+  --secondary-foreground: #e5e6ea;
+  --muted: #1c1c23;
+  --muted-foreground: #9d9ea6;
+  --accent: #2f2749;
+  --accent-foreground: #d8d0ff;
+  --destructive: #ff5468;
+  --destructive-foreground: #1a0407;
+  --success: #4fd1a0;
+  --success-foreground: #04150f;
+  --warning: #e8b45c;
+  --warning-foreground: #1a1206;
+  --border: #313239;
+  --input: #313239;
+  --ring: #af99fb;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Headlines are set tight; the reference pairs this with a serif italic accent. */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /*
+   * The reference's signature micro-label: mono, uppercase, wide tracking, brand colour.
+   * Used for section numbers, kickers and category labels.
+   */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
+
+  .eyebrow-muted {
+    color: var(--muted-foreground);
+  }
+
+  /* Generous, viewport-aware vertical rhythm between page sections. */
+  .section-rhythm {
+    padding-bottom: clamp(3.5rem, 7vw, 6rem);
+  }
+
+  /* An inverted "ink" panel, the reference's way of breaking up a pale page. */
+  .panel-ink {
+    background-color: var(--secondary);
+    color: var(--secondary-foreground);
+  }
+
+  .serif-accent {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 500;
+  }
+}

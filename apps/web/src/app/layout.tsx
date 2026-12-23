@@ -1,7 +1,28 @@
 import type { Metadata } from "next";
+import { DM_Mono, Manrope, Playfair_Display } from "next/font/google";
 import type { ReactNode } from "react";
-import { QueryProvider } from "../lib/query-provider";
+import { QueryProvider } from "@/lib/query-provider";
 import "./globals.css";
+
+const manrope = Manrope({
+  subsets: ["latin"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  variable: "--font-playfair",
+  style: ["italic", "normal"],
+  display: "swap",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-dm-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "AI Football Reporter",
@@ -11,8 +32,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
+    <html lang="en" suppressHydrationWarning>
+      <body
+        className={`${manrope.variable} ${playfair.variable} ${dmMono.variable} bg-background text-foreground min-h-screen antialiased`}
+      >
         <QueryProvider>{children}</QueryProvider>
       </body>
     </html>

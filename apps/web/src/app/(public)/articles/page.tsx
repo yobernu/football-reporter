@@ -1,8 +1,10 @@
 import { APP_NAME } from "@football-reporter/core";
 import type { Metadata } from "next";
-import { fetchArticles } from "../../../features/public/api";
-import { ArticleGrid, PaginationControls } from "../../../features/public/components";
-import { firstValue, pageNumber, type SearchParams } from "../../../features/public/page-params";
+import { ArticleGrid } from "@/components/news/article-card";
+import { PaginationControls } from "@/components/news/pagination";
+import { Eyebrow } from "@/components/news/primitives";
+import { fetchArticles } from "@/features/public/api";
+import { firstValue, pageNumber, type SearchParams } from "@/features/public/page-params";
 
 export const dynamic = "force-dynamic";
 
@@ -25,15 +27,18 @@ export default async function ArticlesPage({
   const { articles, pagination } = await fetchArticles({ page, category, team });
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-semibold tracking-tight">Latest</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          {pagination.total} published {pagination.total === 1 ? "article" : "articles"}.
+    <div className="space-y-8">
+      <header className="space-y-3">
+        <Eyebrow index={1}>Archive</Eyebrow>
+        <h1 className="text-3xl font-semibold sm:text-4xl">
+          Latest <span className="serif-accent text-primary">coverage</span>
+        </h1>
+        <p className="text-muted-foreground font-mono text-xs">
+          {pagination.total} published {pagination.total === 1 ? "article" : "articles"}
         </p>
       </header>
 
-      <ArticleGrid articles={articles} />
+      <ArticleGrid articles={articles} columns={3} />
       <PaginationControls
         pagination={pagination}
         basePath="/articles"
