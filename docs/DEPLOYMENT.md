@@ -33,8 +33,20 @@ pnpm dev                        # api, worker and web together
 The public site is then at <http://localhost:31302> and the console at
 <http://localhost:31302/admin>.
 
-If port 5432 or 6379 is already taken on your machine, change the published port in
-`infra/docker-compose.yml` and point `DATABASE_URL` / `REDIS_URL` at the new one.
+`pnpm db:seed-admin` refuses to run unless `ADMIN_EMAIL` is set and `ADMIN_PASSWORD` is at
+least 8 characters. There is deliberately no default password: a committed one is public
+knowledge. Nothing else creates an administrator, so until this succeeds you cannot sign in.
+
+If 5432 or 6379 is already taken on your machine, set `POSTGRES_PORT` / `REDIS_PORT` and point
+`DATABASE_URL` / `REDIS_URL` at the new ports — no need to edit the compose file:
+
+```bash
+POSTGRES_PORT=5433 REDIS_PORT=6380 pnpm docker:up
+```
+
+The `docker:*` scripts run compose from the repository root with `--env-file .env`. Compose
+otherwise looks for an `.env` beside `infra/docker-compose.yml`, and the required variables
+fail to interpolate — even for a Postgres-only start.
 
 ### Running without AI keys
 
@@ -52,7 +64,8 @@ Set these from your environment or a secret manager; never commit them.
 | `BETTER_AUTH_SECRET`                | yes       | 32+ random characters. Rotating it signs every admin out. |
 | `DATABASE_URL`                      | yes       | Include `?sslmode=require` against a managed database.    |
 | `REDIS_URL`                         | yes       |                                                           |
-| `ADMIN_PASSWORD`                    | first run | Only read by `pnpm db:seed-admin`.                        |
+| `ADMIN_PASSWORD`                    | first run | Only read by `pnpm db:seed-admin`. Minimum 8 characters.  |
+| `ADMIN_EMAIL`                       | first run | Also only read by `pnpm db:seed-admin`.                   |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` | no        | Omit to run the deterministic fallback.                   |
 
 Logs are structured JSON and deliberately carry no secrets, tokens or passwords
@@ -62,7 +75,7 @@ Logs are structured JSON and deliberately carry no secrets, tokens or passwords
 
 ```bash
 export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
-docker compose -f infra/docker-compose.yml --profile app up -d --build
+pnpm docker:app
 ```
 
 The `app` profile adds `migrate`, `api`, `worker` and `web` to the two backing services.
@@ -93,13 +106,25 @@ docker build -f infra/docker/Dockerfile.web    -t football-reporter-web \
 from the browser, so pointing the web image at a different API means **rebuilding the image**,
 not just changing an environment variable at run time.
 
+The web image uses Next's `output: "standalone"`: the runtime stage carries the traced server
+bundle and `.next/static` only, with no pnpm and no workspace `node_modules`, and starts with
+`node apps/web/server.js`. `PORT` and `HOSTNAME` configure it at run time.
+
+The API and worker images install the whole pnpm workspace and run the TypeScript directly
+under Bun, which makes them large (~950 MB). `--filter` does not help: a `--frozen-lockfile`
+install hydrates the full lockfile's virtual store whatever is filtered. Slimming them needs a
+different packaging step, which V1 has not done.
+
 ## Deploying
 
 1. Build and push the three images from a tagged commit.
 2. Run the migration container (`bun packages/database/src/migrate.ts`) and let it exit 0
    before anything else starts. Migrations are forward-only; there is no down migration.
 3. Start `api` and `web`. Both are stateless and can be scaled horizontally.
-4. Start the `worker`. Its scheduler enqueues each due source under a job id derived from the
+4. Start the `worker`. It is **not optional**: it owns every scheduled collector and all
+   eleven pipeline queues, so without it no feed is collected, no story is grouped, no report
+   is generated or validated, and nothing publishes. The API only reads and records editorial
+   decisions. Its scheduler enqueues each due source under a job id derived from the
    source and the current interval bucket, so several workers sweeping at once collapse to one
    collection per source per interval rather than duplicating work. V1 is sized for a single
    worker; if you run more, watch Redis and database connection counts.

@@ -1,10 +1,17 @@
 # Local infrastructure, plus the application images behind the "app" profile.
 #
-#   docker compose -f infra/docker-compose.yml up -d                  # Postgres + Redis only
-#   docker compose -f infra/docker-compose.yml --profile app up -d    # the whole stack
+#   pnpm docker:up                                                    # Postgres + Redis only
+#   pnpm docker:app                                                   # the whole stack
+#
+# Run compose from the repository root with `--env-file .env` (both scripts above do), so the
+# root .env is read: compose otherwise looks for an .env next to this file and the required
+# variables below fail to interpolate.
 #
 # Values below are development defaults. Supply real secrets through the environment
 # (BETTER_AUTH_SECRET, ADMIN_PASSWORD, GEMINI_API_KEY) rather than editing this file.
+#
+# POSTGRES_PORT / REDIS_PORT override the published host ports when another local stack
+# already holds 5432 or 6379.
 
 x-app-build: &app-build
   context: ..
@@ -17,6 +24,7 @@ x-app-env: &app-env
 
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:17-alpine
     container_name: football-reporter-postgres
     environment:
@@ -24,7 +32,8 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: football_reporter
     ports:
-      - "5432:5432"
+      # Host port is overridable: another local stack may already hold 5432.
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -34,10 +43,11 @@ services:
       retries: 5
 
   redis:
+    restart: unless-stopped
     image: redis:7-alpine
     container_name: football-reporter-redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -61,6 +71,7 @@ services:
 
   api:
     profiles: ["app"]
+    restart: unless-stopped
     build: *app-build
     container_name: football-reporter-api
     environment:
@@ -79,6 +90,7 @@ services:
 
   worker:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: ..
       dockerfile: infra/docker/Dockerfile.worker
@@ -99,6 +111,7 @@ services:
 
   web:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: ..
       dockerfile: infra/docker/Dockerfile.web
