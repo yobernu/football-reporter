@@ -10,6 +10,10 @@ export interface ArticleSummary {
   confirmationStatus: string;
   isCorrected: boolean;
   generatedBy: string;
+  leadImageUrl: string | null;
+  /** Non-null only for a publisher's photograph; the page must show it beside the image. */
+  leadImageCredit: string | null;
+  leadImageSourceUrl: string | null;
   publishedAt: string | null;
   storyId: string;
   storyTransferStage: string | null;
@@ -106,4 +110,31 @@ export interface SitemapResponse {
   articles: SitemapEntry[];
   teams: Array<{ slug: string }>;
   categories: Array<{ slug: string }>;
+}
+
+export interface PublicFixture {
+  id: string;
+  competition: string;
+  competitionCode: string | null;
+  matchday: number | null;
+  kickoffAt: string;
+  status: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  /** Null when the club is not one we monitor, which is most opponents. */
+  homeTeamSlug: string | null;
+  awayTeamSlug: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  venue: string | null;
+}
+
+export interface FixturesResponse {
+  upcoming: PublicFixture[];
+  results: PublicFixture[];
+}
+
+export interface TeamFixtureSummary {
+  next: PublicFixture | null;
+  last: PublicFixture | null;
 }

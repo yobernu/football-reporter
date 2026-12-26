@@ -1,4 +1,4 @@
-import { APP_NAME, EDITORIAL_CATEGORIES } from "@football-reporter/core";
+import { EDITORIAL_CATEGORIES } from "@football-reporter/core";
 import { Search as SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { ArticleGrid } from "@/components/news/article-card";
@@ -13,7 +13,7 @@ import { firstValue, pageNumber, type SearchParams } from "@/features/public/pag
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: `Search — ${APP_NAME}`,
+  title: "Search",
   description: "Search published football articles by keyword, club and category.",
   robots: { index: false },
 };

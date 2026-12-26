@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:prompts": "bun eval/run.ts"
   },
   "dependencies": {
     "@football-reporter/core": "workspace:*",

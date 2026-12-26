@@ -1,4 +1,3 @@
-import { APP_NAME } from "@football-reporter/core";
 import type { Metadata } from "next";
 import { ArticleGrid } from "@/components/news/article-card";
 import { PaginationControls } from "@/components/news/pagination";
@@ -6,10 +5,11 @@ import { Eyebrow } from "@/components/news/primitives";
 import { fetchArticles } from "@/features/public/api";
 import { firstValue, pageNumber, type SearchParams } from "@/features/public/page-params";
 
-export const dynamic = "force-dynamic";
+// Rendering is incremental: each fetch in `features/public/api.ts` declares its own window and
+// cache tags, and `POST /api/revalidate` purges them the moment an article changes.
 
 export const metadata: Metadata = {
-  title: `Latest football news — ${APP_NAME}`,
+  title: "Latest football news",
   description: "Every published article, newest first.",
   alternates: { canonical: "/articles" },
 };

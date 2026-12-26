@@ -22,7 +22,8 @@
     "dev:web": "pnpm --filter @football-reporter/web dev",
     "build": "nx affected -t build",
     "typecheck": "nx affected -t typecheck",
-    "test": "nx affected -t test",
+    "test": "nx affected -t test --parallel=1",
+    "eval:prompts": "pnpm --filter @football-reporter/ai eval:prompts",
     "quality": "oxlint --no-error-on-unmatched-pattern . && oxfmt --check .",
     "format": "oxfmt ."
   },

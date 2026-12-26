@@ -23,12 +23,15 @@ import {
   type PublicationTrigger,
   type ReportValidationResult,
 } from "@football-reporter/validation";
+import { revalidateReport, type RevalidateDeps } from "./revalidate-site";
 
 export interface PublishReportDeps {
   trigger?: PublicationTrigger;
   /** Base URL of the public site, used to build the canonical article URL. */
   siteUrl?: string;
   now?: Date;
+  /** Overrides for the reader-cache purge; tests inject a fetch here. */
+  revalidate?: RevalidateDeps;
 }
 
 export interface PublishReportResult {
@@ -161,6 +164,7 @@ export async function publishReportById(
           reportId,
           platform: WEBSITE_PLATFORM,
           status: "PUBLISHED",
+          trigger,
           publishedAt: now,
           unpublishedAt: null,
           publicUrl,
@@ -170,6 +174,7 @@ export async function publishReportById(
           target: [publications.reportId, publications.platform],
           set: {
             status: "PUBLISHED",
+            trigger,
             publishedAt: now,
             unpublishedAt: null,
             publicUrl,
@@ -194,6 +199,10 @@ export async function publishReportById(
 
       return row.id;
     });
+
+    // The transaction has committed, so the article is live; purging the reader cache is a
+    // best-effort follow-up that never fails the publish.
+    await revalidateReport(db, reportId, deps.revalidate);
 
     return {
       reportId,

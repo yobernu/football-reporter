@@ -471,6 +471,30 @@ function checkPolicy(context: ReportValidationContext): ValidationFinding[] {
       ),
     );
   }
+  // Well-evidenced but minor: true, checkable, and still not worth the front page unattended.
+  if (context.storyImportanceScore < policy.minimumImportanceScore) {
+    findings.push(
+      finding(
+        "POLICY_IMPORTANCE_THRESHOLD",
+        "warning",
+        `Importance ${context.storyImportanceScore.toFixed(2)} is below the configured minimum ${policy.minimumImportanceScore.toFixed(2)} for category "${policy.category}".`,
+      ),
+    );
+  }
+  // The circuit breaker. A feed that floods, or a grouping bug that splits one event into many
+  // stories, must not be able to take the whole front page before anyone notices.
+  if (
+    policy.maxPublishesPerHour !== null &&
+    context.recentAutoPublishCount >= policy.maxPublishesPerHour
+  ) {
+    findings.push(
+      finding(
+        "POLICY_RATE_LIMIT",
+        "warning",
+        `Category "${policy.category}" has already published ${context.recentAutoPublishCount} article(s) automatically in the past hour, at its ceiling of ${policy.maxPublishesPerHour}.`,
+      ),
+    );
+  }
 
   return findings;
 }

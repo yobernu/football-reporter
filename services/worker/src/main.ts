@@ -1,4 +1,14 @@
-import { createAIProviderFromEnv } from "@football-reporter/ai";
+import {
+  PostgresApiKeyStateStore,
+  createAIProviders,
+  pruneRemovedKeys,
+  type AIProviderEnv,
+} from "@football-reporter/ai";
+import {
+  EnvironmentError,
+  WORKER_ENV_REQUIREMENTS,
+  assertEnvironment,
+} from "@football-reporter/core";
 import { createDb } from "@football-reporter/database";
 import { createDefaultSourceProviders } from "@football-reporter/news-sources";
 import {
@@ -29,13 +39,43 @@ import { matchNewsItemToStory } from "./jobs/match-story";
 import { normalizeNewsItemById } from "./jobs/normalize-news-item";
 import { publishReportById } from "./jobs/publish-report";
 import { findDueSources } from "./jobs/schedule-sources";
+import { updateReportFromEvidence } from "./jobs/update-report";
 import { recheckReportById, validateReportById } from "./jobs/validate-report";
+import { syncFixtures } from "./jobs/sync-fixtures";
+import { AiKeyWatch } from "./ai-key-watch";
+
+// Fail the deploy, not the first job: a worker that boots without Redis silently collects
+// nothing, which looks identical to a quiet news day.
+try {
+  assertEnvironment(WORKER_ENV_REQUIREMENTS);
+} catch (error) {
+  if (error instanceof EnvironmentError) {
+    console.error(
+      JSON.stringify({
+        level: "fatal",
+        service: "worker",
+        problems: error.problems,
+        msg: error.message,
+      }),
+    );
+    process.exit(1);
+  }
+  throw error;
+}
 
 const { db, client: pgClient } = createDb();
 const providers = createDefaultSourceProviders(fetch, {
   allowLocalhost: process.env.NODE_ENV !== "production",
 });
-const aiProvider = createAIProviderFromEnv();
+
+// Key quota state is persisted so a restart does not forget which keys are spent: a free-tier
+// daily quota resets once a day, and rediscovering exhaustion after every deploy would cost a
+// wasted call per key and leave the pipeline looking healthy while it generated nothing.
+const keyStateStore = new PostgresApiKeyStateStore(db);
+const { provider: aiProvider, geminiKeyPool } = createAIProviders(process.env as AIProviderEnv, {
+  keyStateStore,
+  onKeyStateChange: (state, previous) => keyWatch?.onKeyStateChange(state, previous),
+});
 
 const sourceCollectQueue = createQueue<SourceCollectPayload>(QUEUE_NAMES.SOURCE_COLLECT);
 const newsNormalizeQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.NEWS_NORMALIZE);
@@ -45,6 +85,7 @@ const storyMatchQueue = createQueue<NewsItemJobPayload>(QUEUE_NAMES.STORY_MATCH)
 const storyEvidenceQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.STORY_EVALUATE_EVIDENCE);
 const reportGenerateQueue = createQueue<StoryJobPayload>(QUEUE_NAMES.REPORT_GENERATE);
 const reportValidateQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_VALIDATE);
+const reportUpdateQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_UPDATE);
 const reportRecheckQueue = createQueue<ReportJobPayload>(QUEUE_NAMES.REPORT_RECHECK);
 const reportPublishQueue = createQueue<ReportPublishPayload>(QUEUE_NAMES.REPORT_PUBLISH);
 const reportCorrectQueue = createQueue<ReportCorrectPayload>(QUEUE_NAMES.REPORT_CORRECT);
@@ -187,6 +228,18 @@ const reportGenerateWorker = createWorker<StoryJobPayload>(
       );
     }
 
+    // The story already has an article, but the evidence behind it has moved. Rewrite that
+    // article rather than publishing a second one about the same event. One update per report
+    // per minute keeps a burst of late coverage from queueing a rewrite per item.
+    if (result.needsUpdate && result.reportId) {
+      const bucket = Math.floor(Date.now() / 60_000);
+      await reportUpdateQueue.add(
+        "update",
+        { reportId: result.reportId },
+        { jobId: jobKey("report-update", result.reportId, bucket) },
+      );
+    }
+
     return result;
   },
   { concurrency: 2 },
@@ -213,6 +266,27 @@ const reportValidateWorker = createWorker<ReportJobPayload>(
       editorialStatus: result.editorialStatus,
       findings: result.validation.findings.length,
     };
+  },
+  { concurrency: 2 },
+);
+
+const reportUpdateWorker = createWorker<ReportJobPayload>(
+  QUEUE_NAMES.REPORT_UPDATE,
+  async (job) => {
+    const payload = reportJobPayloadSchema.parse(job.data);
+    const result = await updateReportFromEvidence(db, payload.reportId, { aiProvider });
+
+    // A rewritten article is re-validated exactly like a first draft, so an update can never
+    // reach readers on weaker grounds than the original did.
+    if (result.updated) {
+      await reportValidateQueue.add(
+        "validate",
+        { reportId: payload.reportId },
+        { jobId: jobKey("report-validate", payload.reportId, Date.now()) },
+      );
+    }
+
+    return result;
   },
   { concurrency: 2 },
 );
@@ -251,6 +325,22 @@ const reportRecheckWorker = createWorker<ReportJobPayload>(
   { concurrency: 2 },
 );
 
+/**
+ * The quota gate. Report generation and updates are the only steps with no deterministic
+ * fallback, so they are the only ones paused when the key pool runs dry — everything upstream
+ * keeps collecting, classifying and evaluating, and everything downstream keeps validating and
+ * publishing what is already written.
+ */
+const keyWatch = geminiKeyPool
+  ? new AiKeyWatch({
+      pool: geminiKeyPool,
+      gated: [
+        ["report.generate", reportGenerateWorker],
+        ["report.update", reportUpdateWorker],
+      ],
+    })
+  : null;
+
 const workers = [
   ["source.collect", collectWorker],
   ["news.normalize", normalizeWorker],
@@ -260,6 +350,7 @@ const workers = [
   ["story.evaluate_evidence", storyEvidenceWorker],
   ["report.generate", reportGenerateWorker],
   ["report.validate", reportValidateWorker],
+  ["report.update", reportUpdateWorker],
   ["report.recheck", reportRecheckWorker],
   ["report.publish", reportPublishWorker],
   ["report.correct", reportCorrectWorker],
@@ -291,6 +382,43 @@ async function scheduleSweep() {
   }
 }
 
+/**
+ * Fixtures are pulled on a slow loop, not through BullMQ: it is one idempotent upsert against
+ * one external API, with no fan-out and nothing downstream waiting on it, so a queue hop would
+ * add moving parts and buy nothing. The call is skipped entirely when no API key is set.
+ */
+const FIXTURE_SYNC_INTERVAL_MS = 60 * 60 * 1_000;
+
+async function fixtureSweep() {
+  const result = await syncFixtures(db);
+  if (result.skipped) {
+    return;
+  }
+  console.info(
+    JSON.stringify({
+      level: "info",
+      service: "worker",
+      job: "fixtures.sync",
+      fetched: result.fetched,
+      upserted: result.upserted,
+      msg: "Fixture sync complete",
+    }),
+  );
+}
+
+const fixtureTimer = setInterval(() => {
+  void fixtureSweep().catch((err) => {
+    console.error(
+      JSON.stringify({
+        level: "error",
+        service: "worker",
+        job: "fixtures.sync",
+        msg: err instanceof Error ? err.message : String(err),
+      }),
+    );
+  });
+}, FIXTURE_SYNC_INTERVAL_MS);
+
 const schedulerTimer = setInterval(() => {
   void scheduleSweep().catch((err) => {
     console.error(
@@ -308,16 +436,76 @@ console.info(
     level: "info",
     service: "worker",
     aiProvider: aiProvider ? aiProvider.modelName : "none (deterministic fallback)",
+    aiKeys: geminiKeyPool ? geminiKeyPool.size : 0,
     msg: "Collection, classification, story, evidence, report, and publishing workers ready",
   }),
 );
+
+/**
+ * Restore what the last run learned about each key before any job is picked up.
+ *
+ * Done before the first sync so a worker that restarts while its keys are spent starts out
+ * paused, rather than spending its first minute discovering the same 429 three times over.
+ */
+async function startKeyWatch() {
+  if (!geminiKeyPool || !keyWatch) {
+    return;
+  }
+  try {
+    geminiKeyPool.hydrate(await keyStateStore.load("gemini"));
+    // Forget keys that are no longer configured, so the operations page shows the pool the
+    // newsroom actually has rather than every key it has ever held.
+    await pruneRemovedKeys(db, "gemini", geminiKeyPool.keyHashes);
+  } catch (err) {
+    console.warn(
+      JSON.stringify({
+        level: "warn",
+        service: "worker",
+        job: "ai.keys",
+        msg: `Could not restore AI key quota state: ${err instanceof Error ? err.message : String(err)}`,
+      }),
+    );
+  }
+
+  const status = await keyWatch.sync();
+  keyWatch.start();
+  console.info(
+    JSON.stringify({
+      level: status.availableKeys === 0 ? "warn" : "info",
+      service: "worker",
+      job: "ai.keys",
+      availableKeys: status.availableKeys,
+      totalKeys: status.totalKeys,
+      paused: status.paused,
+      nextAvailableAt: status.nextAvailableAt?.toISOString() ?? null,
+      msg: `AI key pool ready: ${status.availableKeys}/${status.totalKeys} key(s) with quota`,
+    }),
+  );
+}
+
+void startKeyWatch().catch((err) => {
+  console.error(
+    JSON.stringify({
+      level: "error",
+      service: "worker",
+      job: "ai.keys",
+      msg: err instanceof Error ? err.message : String(err),
+    }),
+  );
+});
 
 void scheduleSweep().catch(() => {
   // Logged on next sweep if Redis/Postgres is warming up.
 });
 
+void fixtureSweep().catch(() => {
+  // Same: a cold start or a provider blip is retried on the next hourly sweep.
+});
+
 const shutdown = async () => {
   clearInterval(schedulerTimer);
+  clearInterval(fixtureTimer);
+  keyWatch?.stop();
   await Promise.all([
     ...workers.map(([, worker]) => worker.close()),
     sourceCollectQueue.close(),
@@ -328,6 +516,7 @@ const shutdown = async () => {
     storyEvidenceQueue.close(),
     reportGenerateQueue.close(),
     reportValidateQueue.close(),
+    reportUpdateQueue.close(),
     reportRecheckQueue.close(),
     reportPublishQueue.close(),
     reportCorrectQueue.close(),

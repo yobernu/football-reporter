@@ -84,6 +84,7 @@ describe("normalizeFetchedItem sanitization", () => {
       title: "Arsenal <b>confirm</b> signing<script>alert(1)</script>",
       description: '<p>The club announced it.</p><img src=x onerror="alert(1)">',
       author: "<a href='https://example.com'>Jane Doe</a>",
+      leadImageUrl: null,
       publishedAt: null,
       metadata: {},
     });
@@ -101,6 +102,7 @@ describe("normalizeFetchedItem sanitization", () => {
       title: "Arsenal confirm the signing",
       description: "<script>alert(1)</script>",
       author: null,
+      leadImageUrl: null,
       publishedAt: null,
       metadata: {},
     });

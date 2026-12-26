@@ -1,11 +1,12 @@
-import { APP_NAME } from "@football-reporter/core";
 import { ExternalLink, Info, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleList } from "@/components/news/article-card";
+import { ArticleImage, ImageCredit } from "@/components/news/article-image";
 import { ConfirmationBadge, CorrectedBadge } from "@/components/news/confirmation-badge";
 import { Container, Section, SectionHeader } from "@/components/news/primitives";
+import { ArticleStructuredData, BreadcrumbStructuredData } from "@/components/seo/structured-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -19,7 +20,8 @@ import {
   transferStageLabel,
 } from "@/features/public/formatting";
 
-export const dynamic = "force-dynamic";
+// Rendering is incremental: each fetch in `features/public/api.ts` declares its own window and
+// cache tags, and `POST /api/revalidate` purges them the moment an article changes.
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -30,13 +32,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const detail = await fetchArticle(slug);
 
   if (!detail) {
-    return { title: `Article not found — ${APP_NAME}` };
+    return { title: "Article not found" };
   }
 
   const publishedAt = detail.article.publishedAt ?? undefined;
 
   return {
-    title: `${detail.article.title} — ${APP_NAME}`,
+    title: detail.article.title,
     description: detail.article.summary,
     openGraph: {
       type: "article",
@@ -64,6 +66,17 @@ export default async function ArticlePage({ params }: PageProps) {
 
   return (
     <article>
+      <ArticleStructuredData detail={detail} />
+      <BreadcrumbStructuredData
+        trail={[
+          { name: "Home", path: "/" },
+          {
+            name: categoryName(article.primaryCategory),
+            path: `/category/${article.primaryCategory}`,
+          },
+          { name: article.title, path: `/articles/${article.slug}` },
+        ]}
+      />
       <Container width="prose" className="px-0">
         <nav
           className="text-muted-foreground mb-6 flex items-center gap-2 font-mono text-[0.7rem]"
@@ -98,6 +111,15 @@ export default async function ArticlePage({ params }: PageProps) {
             </time>
           </div>
         </header>
+
+        {article.leadImageUrl ? (
+          <figure className="mt-8">
+            <div className="aspect-[2/1] w-full overflow-hidden rounded-lg border">
+              <ArticleImage article={article} sizes="(min-width: 768px) 720px, 100vw" priority />
+            </div>
+            <ImageCredit article={article} />
+          </figure>
+        ) : null}
 
         {/* The confirmation level is restated in words, so it cannot be missed. */}
         <Card className="bg-accent/50 border-primary/20 mt-8 flex-row gap-3 p-4">

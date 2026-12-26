@@ -74,6 +74,7 @@ function feedItem(options: {
     title: options.title,
     description: options.description,
     author: null,
+    leadImageUrl: null,
     publishedAt: options.publishedAt ?? new Date(),
     metadata: {},
   };
@@ -413,7 +414,11 @@ describe("End-to-end flows A–E", () => {
     const outletB = await createSource({ name: "Outlet C Two", reliability: "high" });
     const stamp = Date.now();
 
-    const headline = "Arsenal confirm the signing of Spain midfielder from Real Sociedad";
+    // A distinct event from the other flows in this file. Stories that have already produced an
+    // article can now absorb later coverage, which is the point of the developing-story work —
+    // so two flows describing the same fictional signing in different words would (correctly)
+    // group into one story, and this test would be asserting on the wrong one.
+    const headline = "Everton complete the permanent transfer of their Norwegian goalkeeper";
     provider.script(outletA.endpointUrl, [
       () => ({
         notModified: false,
@@ -422,7 +427,7 @@ describe("End-to-end flows A–E", () => {
           feedItem({
             url: `https://outlet-c-one.example.com/${stamp}`,
             title: headline,
-            description: "The club announced the transfer on Tuesday afternoon.",
+            description: "Everton announced the goalkeeper transfer on Tuesday afternoon.",
           }),
         ],
       }),
@@ -435,7 +440,7 @@ describe("End-to-end flows A–E", () => {
           feedItem({
             url: `https://outlet-c-two.example.com/${stamp}`,
             title: `${headline} after medical`,
-            description: "Arsenal have confirmed the signing of the Spain midfielder.",
+            description: "Everton have confirmed the permanent transfer of the Norwegian keeper.",
           }),
         ],
       }),

@@ -28,6 +28,39 @@ Neither club has commented publicly and no agreement has been announced. The dis
 
 Any move would still require the clubs to agree a structure for the payment, which would normally take several more days to resolve. Readers should treat the reported timeline with caution until a club says something on the record.`;
 
+/**
+ * Headlines that share few content words.
+ *
+ * Duplicate detection now compares a draft against everything published in the last 72 hours
+ * across *all* stories, not just its own. Fixtures that reused one headline were therefore
+ * refused as duplicates of each other — correctly, since that is exactly the near-identical
+ * article the check exists to stop. Appending a unique suffix does not help: similarity is
+ * token overlap, and one extra token leaves two headlines over the threshold.
+ */
+const DISTINCT_HEADLINES = [
+  "Arsenal in talks with Real Sociedad over Spain midfielder",
+  "Liverpool weigh January move for Portuguese defender",
+  "Chelsea reject opening bid for academy forward",
+  "Manchester City monitor Brazilian winger ahead of window",
+  "Tottenham close on deal for Dutch goalkeeper",
+  "Manchester United hold discussions about Italian full-back",
+  "Newcastle consider loan swoop for French striker",
+  "Aston Villa open negotiations over Argentine playmaker",
+  "Brighton track Scandinavian centre-half for summer",
+  "West Ham sound out veteran Belgian holding player",
+];
+
+let headlineCursor = 0;
+
+function nextDistinctHeadline(): string {
+  const headline = DISTINCT_HEADLINES[headlineCursor % DISTINCT_HEADLINES.length] as string;
+  const cycle = Math.floor(headlineCursor / DISTINCT_HEADLINES.length);
+  headlineCursor += 1;
+  // Past one full cycle, distinguish by a season reference rather than a random token, which
+  // keeps later fixtures below the similarity threshold against earlier runs too.
+  return cycle === 0 ? headline : `${headline} during window ${cycle + 1}`;
+}
+
 async function seedPublishableReport(options: {
   editorialStatus?: string;
   verificationStatus?: string;
@@ -61,7 +94,7 @@ async function seedPublishableReport(options: {
     .insert(reports)
     .values({
       storyId: story.id,
-      title: options.title ?? "Arsenal in talks with Real Sociedad over Spain midfielder",
+      title: options.title ?? nextDistinctHeadline(),
       slug: `report-${suffix}`,
       summary:
         "Arsenal are reported to be in discussions with Real Sociedad about a move for their Spain midfielder, according to two outlets.",
@@ -162,6 +195,10 @@ describe("Phase 5 — publishing, idempotency, and corrections", () => {
         automaticPublishEnabled: true,
         minimumEvidenceLevel: "strong",
         globalKillSwitch: false,
+        // This suite exercises publishing mechanics, which means publishing far more articles
+        // in an hour than a real category ever would. The hourly ceiling has its own tests in
+        // phase7.test.ts and rules.test.ts.
+        maxPublishesPerHour: null,
       })
       .where(eq(editorialPolicies.category, "transfers"));
   });

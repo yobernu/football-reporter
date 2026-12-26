@@ -1,5 +1,31 @@
 import type { ReliabilityLevel, SourceType } from "@football-reporter/core";
 
+/**
+ * Headers the collector identifies itself with on every feed request.
+ *
+ * Kept here, not inline in a provider, because `scripts/verify-sources.ts` must send exactly
+ * what the collector sends: several publishers serve a bot-filter page to a declared automated
+ * client, so a feed checked with different headers has not really been checked.
+ *
+ * The User-Agent is honest on purpose. If a publisher blocks it, that is their answer, and the
+ * feed belongs in OMITTED_SOURCES rather than behind a browser disguise.
+ */
+export const COLLECTOR_ACCEPT_HEADER =
+  "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9";
+
+export const COLLECTOR_VERSION = "1.0";
+
+/**
+ * Identifies the collector, with a contact URL when the deployment provides one so publishers
+ * can reach the operator. Falls back to a bare product identifier.
+ */
+export function collectorUserAgent(contactUrl = process.env.SOURCE_COLLECTOR_CONTACT_URL): string {
+  const contact = contactUrl?.trim();
+  return contact
+    ? `FootballReporterBot/${COLLECTOR_VERSION} (+${contact})`
+    : `FootballReporterBot/${COLLECTOR_VERSION}`;
+}
+
 export interface SourceConfig {
   id: string;
   name: string;
@@ -19,6 +45,8 @@ export interface RawFetchedItem {
   title: string;
   description: string | null;
   author: string | null;
+  /** The feed's own lead image, already SSRF-checked. Null when the feed carries none. */
+  leadImageUrl: string | null;
   publishedAt: Date | null;
   metadata: Record<string, unknown>;
 }
@@ -32,6 +60,7 @@ export interface NormalizedNewsItem {
   description: string | null;
   permittedExcerpt: string;
   author: string | null;
+  leadImageUrl: string | null;
   publishedAt: Date | null;
   collectedAt: Date;
   contentHash: string;

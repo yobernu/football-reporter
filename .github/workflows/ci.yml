@@ -91,6 +91,13 @@ jobs:
       - name: Test
         run: pnpm exec nx run-many -t test --parallel=1
 
+      # Scores the deterministic classifier against the hand-labelled fixtures and fails below
+      # its accuracy floors. Offline by design: no provider key is set in CI, so this never
+      # reaches a model. It prints the per-case report, which is what makes a prompt or keyword
+      # change readable in the build log rather than just pass/fail.
+      - name: Classification eval
+        run: pnpm eval:prompts
+
       - name: Build web
         run: pnpm --filter @football-reporter/web build
         env:

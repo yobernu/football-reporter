@@ -116,6 +116,13 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
     .all("/api/auth/*", ({ request }) => auth.handler(request))
     .group("/api/v1", (group) =>
       group
+        // Default every `/api/v1` response to uncacheable, then let the public routes opt
+        // themselves back in. Written as "only if nothing set it" so the two hooks compose
+        // whichever order Elysia runs them in: an admin payload — drafts, evidence notes,
+        // queue state — must never sit in a shared cache.
+        .onAfterHandle(({ set }) => {
+          set.headers["cache-control"] ??= "no-store";
+        })
         .use(createPublicRoutes(db))
         .use(createAdminAuthRoutes(auth, loginLimiter))
         .use(createAdminTeamRoutes(db, auth))

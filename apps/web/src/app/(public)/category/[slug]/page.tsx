@@ -1,15 +1,17 @@
-import { APP_NAME, EDITORIAL_CATEGORIES } from "@football-reporter/core";
+import { EDITORIAL_CATEGORIES } from "@football-reporter/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleGrid } from "@/components/news/article-card";
 import { PaginationControls } from "@/components/news/pagination";
 import { Eyebrow } from "@/components/news/primitives";
+import { BreadcrumbStructuredData } from "@/components/seo/structured-data";
 import { fetchCategoryArticles } from "@/features/public/api";
 import { pageNumber, type SearchParams } from "@/features/public/page-params";
 import { cn } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
+// Rendering is incremental: each fetch in `features/public/api.ts` declares its own window and
+// cache tags, and `POST /api/revalidate` purges them the moment an article changes.
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -25,11 +27,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const category = findCategory(slug);
 
   if (!category) {
-    return { title: `Category not found — ${APP_NAME}` };
+    return { title: "Category not found" };
   }
 
   return {
-    title: `${category.name} — ${APP_NAME}`,
+    title: category.name,
     description: `Published ${category.name.toLowerCase()} coverage.`,
     alternates: { canonical: `/category/${category.slug}` },
   };
@@ -48,6 +50,13 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
 
   return (
     <div className="space-y-8">
+      <BreadcrumbStructuredData
+        trail={[
+          { name: "Home", path: "/" },
+          { name: "Sections", path: "/articles" },
+          { name: category.name, path: `/category/${category.slug}` },
+        ]}
+      />
       <header className="space-y-3">
         <Eyebrow index={EDITORIAL_CATEGORIES.indexOf(category) + 1}>Section</Eyebrow>
         <h1 className="text-3xl font-semibold sm:text-4xl">{category.name}</h1>

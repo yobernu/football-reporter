@@ -56,6 +56,9 @@ export function SiteFooter({ teams }: { teams: PublicTeam[] }) {
             <Link href="/about" className="hover:opacity-100">
               Editorial standards
             </Link>
+            <a href="/feed.xml" className="hover:opacity-100">
+              Atom feed
+            </a>
             <Link href="/admin" className="hover:opacity-100">
               Newsroom console
             </Link>

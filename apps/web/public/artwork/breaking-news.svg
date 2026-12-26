@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Breaking News">
+  <title>Breaking News</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B91C1C"/>
+      <stop offset="1" stop-color="#7F1D1D"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#g)"/>
+  <path d="M300 118 l34 66 l74 10 l-54 51 l13 73 l-67 -35 l-67 35 l13 -73 l-54 -51 l74 -10 z" fill="#FFFFFF" fill-opacity="0.92"/>
+</svg>

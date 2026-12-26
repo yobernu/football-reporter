@@ -124,6 +124,7 @@ export function normalizeFetchedItem(
     description: safeDescription ? clampExcerpt(safeDescription, 500) : null,
     permittedExcerpt,
     author: safeAuthor ? clampExcerpt(safeAuthor, 150) : null,
+    leadImageUrl: raw.leadImageUrl,
     publishedAt: raw.publishedAt,
     collectedAt,
     contentHash,

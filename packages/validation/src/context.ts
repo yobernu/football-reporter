@@ -4,7 +4,10 @@ import {
   eq,
   editorialPolicies,
   evidence,
+  gte,
   newsItems,
+  or,
+  publications,
   reports,
   sources,
   stories,
@@ -13,13 +16,20 @@ import {
 import type { ReportValidationContext } from "./types";
 
 /**
+ * How far back to look for an already-published article that a new draft would duplicate.
+ * Matches the story-matching window: beyond it, a similar headline is a genuinely new story
+ * (the same fixture a season later, a transfer saga reopening) rather than a duplicate.
+ */
+export const DUPLICATE_LOOKBACK_HOURS = 72;
+
+/**
  * Loads every piece of database state the rule engine needs for one story.
  * Keeping this separate keeps `runReportValidationRules` pure and unit-testable.
  */
 export async function loadReportValidationContext(
   db: Database,
   storyId: string,
-  options: { excludeReportId?: string } = {},
+  options: { excludeReportId?: string; now?: Date } = {},
 ): Promise<ReportValidationContext> {
   const [story] = await db.select().from(stories).where(eq(stories.id, storyId)).limit(1);
   if (!story) {
@@ -48,6 +58,16 @@ export async function loadReportValidationContext(
     .where(eq(editorialPolicies.category, story.primaryCategory))
     .limit(1);
 
+  // Reports for this story, plus recently published reports for *other* stories.
+  //
+  // Checking only within the story caught a story that generated twice, but not the case that
+  // actually reaches readers: late coverage opens a parallel story, that story writes its own
+  // article, and the site carries two near-identical pieces about one event. Comparing against
+  // what has recently gone live closes that, and the window keeps the comparison set small.
+  const duplicateWindowStart = new Date(
+    (options.now ?? new Date()).getTime() - DUPLICATE_LOOKBACK_HOURS * 3_600_000,
+  );
+
   const existingReportRows = await db
     .select({
       id: reports.id,
@@ -56,14 +76,41 @@ export async function loadReportValidationContext(
       status: reports.editorialStatus,
     })
     .from(reports)
-    .where(eq(reports.storyId, storyId));
+    .leftJoin(publications, eq(publications.reportId, reports.id))
+    .where(
+      or(
+        eq(reports.storyId, storyId),
+        and(
+          eq(publications.status, "PUBLISHED"),
+          gte(publications.publishedAt, duplicateWindowStart),
+        ),
+      ),
+    );
 
   const independentGroups = new Set(evidenceRows.map((row) => row.sourceIndependenceGroup));
+
+  // Trailing-hour publication count for this category, backing the rate ceiling. Counted in the
+  // database rather than in process memory so it survives a restart and holds across replicas.
+  const since = new Date((options.now ?? new Date()).getTime() - 3_600_000);
+  const recentRows = await db
+    .select({ id: publications.id })
+    .from(publications)
+    .innerJoin(reports, eq(publications.reportId, reports.id))
+    .where(
+      and(
+        eq(reports.primaryCategory, story.primaryCategory),
+        eq(publications.status, "PUBLISHED"),
+        // Only automation counts against the automation ceiling.
+        eq(publications.trigger, "automatic"),
+        gte(publications.publishedAt, since),
+      ),
+    );
 
   return {
     storyId,
     storyStatus: story.processingStatus,
     storyCategory: story.primaryCategory,
+    storyImportanceScore: Number(story.importanceScore),
     transferStage: story.transferStage as TransferStage | null,
     verificationLevel: story.verificationStatus as EvidenceLevel,
     independentSourceCount: independentGroups.size,
@@ -77,10 +124,13 @@ export async function loadReportValidationContext(
       claimText: row.claimText,
       permittedExcerpt: row.permittedExcerpt,
     })),
+    recentAutoPublishCount: recentRows.length,
     policy: policy
       ? {
           category: policy.category,
           minimumEvidenceLevel: policy.minimumEvidenceLevel as EvidenceLevel,
+          minimumImportanceScore: Number(policy.minimumImportanceScore),
+          maxPublishesPerHour: policy.maxPublishesPerHour,
           automaticPublishEnabled: policy.automaticPublishEnabled,
           requiresManualReview: policy.requiresManualReview,
           globalKillSwitch: policy.globalKillSwitch,

@@ -1,4 +1,3 @@
-import { APP_NAME } from "@football-reporter/core";
 import type { Metadata } from "next";
 import { ArticleGrid } from "@/components/news/article-card";
 import { PaginationControls } from "@/components/news/pagination";
@@ -7,10 +6,11 @@ import { Card } from "@/components/ui/card";
 import { fetchTransfers } from "@/features/public/api";
 import { firstValue, pageNumber, type SearchParams } from "@/features/public/page-params";
 
-export const dynamic = "force-dynamic";
+// Rendering is incremental: each fetch in `features/public/api.ts` declares its own window and
+// cache tags, and `POST /api/revalidate` purges them the moment an article changes.
 
 export const metadata: Metadata = {
-  title: `Transfer news — ${APP_NAME}`,
+  title: "Transfer news",
   description:
     "Transfer reporting for the Premier League Big Six, labelled by how far each move has actually progressed and by how well it is sourced.",
   alternates: { canonical: "/transfers" },

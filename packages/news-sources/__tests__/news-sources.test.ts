@@ -27,6 +27,7 @@ describe("URL safety and normalization", () => {
       title: "Arsenal confirm squad update",
       description: "<p>Full details &amp; updates ahead of weekend fixture.</p>",
       author: "Staff",
+      leadImageUrl: null,
       publishedAt: new Date("2026-12-01T12:00:00Z"),
       metadata: {},
     });

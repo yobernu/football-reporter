@@ -363,6 +363,9 @@ importers:
 
   services/api:
     dependencies:
+      '@football-reporter/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@football-reporter/core':
         specifier: workspace:*
         version: link:../../packages/core

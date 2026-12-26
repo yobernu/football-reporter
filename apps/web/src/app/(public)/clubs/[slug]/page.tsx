@@ -1,14 +1,16 @@
-import { APP_NAME } from "@football-reporter/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArticleGrid } from "@/components/news/article-card";
 import { PaginationControls } from "@/components/news/pagination";
+import { TeamFixtureStrip } from "@/components/news/fixture-list";
 import { Eyebrow } from "@/components/news/primitives";
+import { BreadcrumbStructuredData } from "@/components/seo/structured-data";
 import { Card } from "@/components/ui/card";
-import { fetchTeamArticles, fetchTeams } from "@/features/public/api";
+import { fetchTeamArticles, fetchTeamFixtures, fetchTeams } from "@/features/public/api";
 import { pageNumber, type SearchParams } from "@/features/public/page-params";
 
-export const dynamic = "force-dynamic";
+// Rendering is incremental: each fetch in `features/public/api.ts` declares its own window and
+// cache tags, and `POST /api/revalidate` purges them the moment an article changes.
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -25,11 +27,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const team = await findTeam(slug);
 
   if (!team) {
-    return { title: `Club not found — ${APP_NAME}` };
+    return { title: "Club not found" };
   }
 
   return {
-    title: `${team.name} news — ${APP_NAME}`,
+    title: `${team.name} news`,
     description: `Published news, transfer reporting and analysis about ${team.name}.`,
     alternates: { canonical: `/clubs/${team.slug}` },
   };
@@ -44,10 +46,20 @@ export default async function ClubPage({ params, searchParams }: PageProps) {
   }
 
   const page = pageNumber(search);
-  const { articles, pagination } = await fetchTeamArticles(slug, { page });
+  const [{ articles, pagination }, matches] = await Promise.all([
+    fetchTeamArticles(slug, { page }),
+    fetchTeamFixtures(slug),
+  ]);
 
   return (
     <div className="space-y-8">
+      <BreadcrumbStructuredData
+        trail={[
+          { name: "Home", path: "/" },
+          { name: "Clubs", path: "/articles" },
+          { name: team.name, path: `/clubs/${team.slug}` },
+        ]}
+      />
       <Card className="panel-ink flex-row items-center gap-5 border-transparent p-7">
         <span
           aria-hidden
@@ -63,6 +75,8 @@ export default async function ClubPage({ params, searchParams }: PageProps) {
           </p>
         </div>
       </Card>
+
+      <TeamFixtureStrip next={matches.next} last={matches.last} />
 
       <ArticleGrid
         articles={articles}

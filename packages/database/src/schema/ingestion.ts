@@ -20,9 +20,17 @@ export const sources = pgTable(
     baseUrl: text("base_url").notNull(),
     sourceType: text("source_type").notNull(),
     endpointUrl: text("endpoint_url").notNull().unique(),
+    // Feeds from one publisher (BBC's main football feed and its per-club feeds, say) share a
+    // publisher key so corroboration counts outlets, not feeds (BR-003). Null falls back to the
+    // source id, which keeps every pre-existing row independent of every other.
+    publisherKey: text("publisher_key"),
     reliabilityLevel: text("reliability_level").notNull().default("medium"),
     licenseType: text("license_type").notNull().default("public_rss"),
     permittedUseNotes: text("permitted_use_notes"),
+    // Whether this publisher's feed images may be shown on our pages. Defaults to false: a feed
+    // being public does not license its photography, which is usually a wire agency's. An
+    // operator sets this per source only once the rights are actually established.
+    imageUseAllowed: boolean("image_use_allowed").notNull().default(false),
     supportedCategories: jsonb("supported_categories").$type<string[]>().notNull().default([]),
     isActive: boolean("is_active").notNull().default(true),
     collectionIntervalSeconds: integer("collection_interval_seconds").notNull().default(900),
@@ -34,7 +42,10 @@ export const sources = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("sources_active_idx").on(table.isActive)],
+  (table) => [
+    index("sources_active_idx").on(table.isActive),
+    index("sources_publisher_idx").on(table.publisherKey),
+  ],
 );
 
 export const sourceFetchLogs = pgTable(
@@ -69,6 +80,9 @@ export const newsItems = pgTable(
     description: text("description"),
     permittedExcerpt: text("permitted_excerpt").notNull(),
     author: text("author"),
+    // The feed's own lead image, kept whatever the source's licence says. Storing it is not
+    // publishing it: `imageUseAllowed` decides whether it can ever reach a page.
+    leadImageUrl: text("lead_image_url"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     collectedAt: timestamp("collected_at", { withTimezone: true }).notNull().defaultNow(),
     contentHash: text("content_hash").notNull(),

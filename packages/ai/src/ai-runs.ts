@@ -1,5 +1,6 @@
 import { utcNow } from "@football-reporter/core";
 import { aiRuns, eq, type Database } from "@football-reporter/database";
+import { estimateCost } from "./pricing";
 import type { AICompletionRequest, AICompletionResult, AIProvider } from "./types";
 
 const OUTPUT_REFERENCE_MAX_LENGTH = 500;
@@ -36,6 +37,11 @@ export async function completeWithAiRunLog(
   try {
     const result = await provider.complete(request);
     if (run) {
+      const completedAt = utcNow();
+      // Cost is derived from what the provider reported, against the model actually used — which
+      // is not always the one requested, since the fallback provider may have switched.
+      const { estimatedCostUsd } = estimateCost(result.modelName, result.usage);
+
       await db
         .update(aiRuns)
         .set({
@@ -43,19 +49,25 @@ export async function completeWithAiRunLog(
           provider: result.provider,
           modelName: result.modelName,
           outputReference: result.text.slice(0, OUTPUT_REFERENCE_MAX_LENGTH),
-          completedAt: utcNow(),
+          inputTokens: result.usage?.inputTokens ?? null,
+          outputTokens: result.usage?.outputTokens ?? null,
+          estimatedCostUsd: estimatedCostUsd === null ? null : estimatedCostUsd.toFixed(6),
+          latencyMs: completedAt.getTime() - startedAt.getTime(),
+          completedAt,
         })
         .where(eq(aiRuns.id, run.id));
     }
     return result;
   } catch (error) {
     if (run) {
+      const completedAt = utcNow();
       await db
         .update(aiRuns)
         .set({
           status: "FAILED",
           errorMessage: error instanceof Error ? error.message : String(error),
-          completedAt: utcNow(),
+          latencyMs: completedAt.getTime() - startedAt.getTime(),
+          completedAt,
         })
         .where(eq(aiRuns.id, run.id));
     }

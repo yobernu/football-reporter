@@ -3,6 +3,7 @@ import { Elysia } from "elysia";
 import type { AuthInstance } from "../../auth";
 import { requireAdminSession } from "../../middleware/require-admin";
 import {
+  getAiUsageBreakdown,
   getOperationsSummary,
   listProcessingJobs,
   listSourceHealth,
@@ -33,5 +34,9 @@ export function createAdminOperationsRoutes(
     .get("/admin/source-health", async ({ request }) => {
       await requireAdminSession(auth, request.headers);
       return listSourceHealth(db);
+    })
+    .get("/admin/ai-usage", async ({ request }) => {
+      await requireAdminSession(auth, request.headers);
+      return getAiUsageBreakdown(db);
     });
 }

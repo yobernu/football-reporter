@@ -112,6 +112,11 @@ export const reports = pgTable(
     generatedBy: text("generated_by").notNull().default("ai"),
     promptVersion: text("prompt_version"),
     modelName: text("model_name"),
+    // The article's lead image. `leadImageCredit` is non-null whenever the image came from a
+    // publisher rather than our own art, and the page must render it alongside the picture.
+    leadImageUrl: text("lead_image_url"),
+    leadImageCredit: text("lead_image_credit"),
+    leadImageSourceUrl: text("lead_image_source_url"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -173,6 +178,10 @@ export const publications = pgTable(
       .references(() => reports.id, { onDelete: "cascade" }),
     platform: text("platform").notNull().default("website"),
     status: text("status").notNull().default("PUBLISHED"),
+    // Who published it. The hourly ceiling governs runaway automation, so it must count only
+    // automatic publications — an editor working a big story by hand should never exhaust the
+    // automation budget, nor be throttled by it.
+    trigger: text("trigger").notNull().default("automatic"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     unpublishedAt: timestamp("unpublished_at", { withTimezone: true }),
     publicUrl: text("public_url").notNull(),
@@ -186,19 +195,63 @@ export const publications = pgTable(
   ],
 );
 
-export const aiRuns = pgTable("ai_runs", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  taskType: text("task_type").notNull(),
-  provider: text("provider").notNull(),
-  modelName: text("model_name").notNull(),
-  promptVersion: text("prompt_version").notNull(),
-  inputReference: text("input_reference").notNull(),
-  outputReference: text("output_reference"),
-  status: text("status").notNull(),
-  errorMessage: text("error_message"),
-  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
-  completedAt: timestamp("completed_at", { withTimezone: true }),
-});
+export const aiRuns = pgTable(
+  "ai_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    taskType: text("task_type").notNull(),
+    provider: text("provider").notNull(),
+    modelName: text("model_name").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    inputReference: text("input_reference").notNull(),
+    outputReference: text("output_reference"),
+    status: text("status").notNull(),
+    errorMessage: text("error_message"),
+    // Usage is reported by the provider; cost is derived from it against a model price table, so
+    // spend is auditable rather than estimated after the fact.
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    estimatedCostUsd: numeric("estimated_cost_usd", { precision: 10, scale: 6 }),
+    latencyMs: integer("latency_ms"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [index("ai_runs_started_idx").on(table.startedAt)],
+);
+
+/**
+ * Quota state for each AI provider key the newsroom holds.
+ *
+ * This is here, in Postgres, rather than in the worker's memory for one reason: a free-tier
+ * daily quota resets once a day, and a host that recycles the process — a redeploy, an
+ * out-of-memory restart, a free plan spinning the service down — would otherwise forget that a
+ * key is spent and send the next call straight back into a 429. It also gives the API process a
+ * way to show key health on the operations page without the two services sharing memory.
+ *
+ * The key itself is never stored. `key_hash` is a truncated SHA-256 of the secret, which is
+ * stable across restarts and across reordering of the key list, and useless to anyone who
+ * reads the table. `fingerprint` is the last four characters, enough to tell two keys apart in
+ * a console.
+ */
+export const aiKeyStates = pgTable(
+  "ai_key_states",
+  {
+    keyHash: text("key_hash").primaryKey(),
+    provider: text("provider").notNull(),
+    label: text("label").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    /** available | cooling | exhausted | disabled */
+    status: text("status").notNull().default("available"),
+    cooldownUntil: timestamp("cooldown_until", { withTimezone: true }),
+    reason: text("reason"),
+    successCount: integer("success_count").notNull().default(0),
+    failureCount: integer("failure_count").notNull().default(0),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("ai_key_states_provider_idx").on(table.provider, table.status)],
+);
 
 export const processingJobs = pgTable(
   "processing_jobs",
@@ -226,6 +279,12 @@ export const editorialPolicies = pgTable("editorial_policies", {
   id: uuid("id").defaultRandom().primaryKey(),
   category: text("category").notNull().unique(),
   minimumEvidenceLevel: text("minimum_evidence_level").notNull().default("strong"),
+  /** Stories below this importance never auto-publish, however well evidenced (FR-PRIORITY-004). */
+  minimumImportanceScore: numeric("minimum_importance_score", { precision: 5, scale: 2 })
+    .notNull()
+    .default("50.00"),
+  /** Trailing-hour ceiling on automatic publications in this category; null means no ceiling. */
+  maxPublishesPerHour: integer("max_publishes_per_hour"),
   automaticPublishEnabled: boolean("automatic_publish_enabled").notNull().default(false),
   requiresManualReview: boolean("requires_manual_review").notNull().default(true),
   globalKillSwitch: boolean("global_kill_switch").notNull().default(false),

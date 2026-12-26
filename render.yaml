@@ -1,0 +1,165 @@
+# Render Blueprint — PostgreSQL, Key Value (Redis), the API and the worker.
+#
+# The website is NOT here: it deploys to Vercel from apps/web. See docs/DEPLOYMENT.md.
+#
+# ──────────────────────────────────────────────────────────────────────────────
+# Read this before you sync, because it decides which of the two shapes you want
+# ──────────────────────────────────────────────────────────────────────────────
+#
+# The worker is not optional. It owns every scheduled collector and all twelve pipeline
+# queues: without it no feed is collected, no story is grouped, no report is written, and
+# nothing publishes. The API only reads and records editorial decisions.
+#
+# Render has no free background worker — the worker plan table starts at a paid instance — so
+# there are two ways to run this:
+#
+#   A. Two services (below, as written). `football-reporter-api` serves HTTP;
+#      `football-reporter-worker` runs the pipeline on its own paid instance. This is the
+#      shape to run in production: the worker is never asleep, and a slow AI call cannot
+#      compete with request latency.
+#
+#   B. One free service. Delete the `football-reporter-worker` block and uncomment
+#      `dockerCommand` on the API, which starts both in one process. Two things to accept:
+#      a free web service sleeps when idle and the worker sleeps with it, so collection
+#      stops until a request wakes it (point an uptime check at /api/v1/health), and both
+#      share one 512 MB instance.
+#
+# Free Postgres is deleted after 30 days and has no backups. Treat a free deploy as a
+# demonstration, and move the database to a paid plan before it holds anything you want to
+# keep. Everything the newsroom owns lives in Postgres; Key Value holds only in-flight queue
+# state and can be lost without data loss.
+#
+# Secrets are marked `sync: false`: Render prompts for them on first sync and never stores
+# them in this file. Nothing here should ever hold a key.
+
+databases:
+  - name: football-reporter-db
+    databaseName: football_reporter
+    user: football_reporter
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+
+services:
+  # BullMQ keeps job state in Redis and requires `noeviction`: under any `allkeys-*` policy a
+  # memory ceiling silently drops queued jobs, which here means stories that are never written
+  # and a pipeline that looks idle rather than broken.
+  - type: keyvalue
+    name: football-reporter-redis
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # internal-only; nothing outside Render needs to reach the queue
+
+  - type: web
+    name: football-reporter-api
+    runtime: docker
+    repo: https://github.com/yobernu/football-reporter
+    branch: main
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./infra/docker/Dockerfile.api
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    # Forward-only, and it must finish before the new version serves traffic: a release that
+    # starts against an old schema fails at the first query instead of at the deploy.
+    preDeployCommand: bun packages/database/src/migrate.ts
+    # Shape B — one free service running the API and the worker together. Uncomment this and
+    # delete the worker service below.
+    # dockerCommand: bun scripts/start-combined.ts
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render routes to the first port the service binds; 10000 is its convention.
+      - key: API_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: football-reporter-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: football-reporter-redis
+          type: keyvalue
+          property: connectionString
+      # Signs admin sessions. Generated once and kept; rotating it signs every admin out.
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      # Must be this service's own public URL, and CORS_ORIGINS the website's. Both are set
+      # after the first deploy, when Render has assigned the hostname.
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: CORS_ORIGINS # allowlist, never a wildcard
+        sync: false
+      - key: WEB_URL
+        sync: false
+      # Gemini keys, comma separated. Each is quota-tracked and rotated; see .env.example.
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_DAILY_COST_LIMIT_USD
+        sync: false
+      # Shared with the website's /api/revalidate so a correction reaches readers at once.
+      - key: REVALIDATE_SECRET
+        generateValue: true
+      - key: SOURCE_COLLECTOR_CONTACT_URL
+        sync: false
+      - key: FOOTBALL_DATA_API_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+  # Delete this block for shape B. There is no free plan for a background worker.
+  - type: worker
+    name: football-reporter-worker
+    runtime: docker
+    repo: https://github.com/yobernu/football-reporter
+    branch: main
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/docker/Dockerfile.worker
+    dockerContext: .
+    autoDeployTrigger: commit
+    # Long enough for an in-flight AI call to finish rather than be killed mid-generation.
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: football-reporter-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: football-reporter-redis
+          type: keyvalue
+          property: connectionString
+      # The same values the API holds. Render does not interpolate between services, so these
+      # are entered once per service.
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_DAILY_COST_LIMIT_USD
+        sync: false
+      - key: WEB_URL
+        sync: false
+      - key: REVALIDATE_SECRET
+        fromService:
+          name: football-reporter-api
+          type: web
+          envVarKey: REVALIDATE_SECRET
+      - key: SOURCE_COLLECTOR_CONTACT_URL
+        sync: false
+      - key: FOOTBALL_DATA_API_KEY
+        sync: false
+      - key: SOURCE_FAILURE_DEACTIVATE_THRESHOLD
+        value: "10"

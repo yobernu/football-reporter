@@ -2,6 +2,7 @@ import {
   NotFoundError,
   STORY_MATCH_WINDOW_HOURS,
   type StoryMatchCandidate,
+  type StoryStatus,
   assertNewsItemTransition,
   assertStoryTransition,
   clampExcerpt,
@@ -24,8 +25,27 @@ import {
 } from "@football-reporter/database";
 import type { StoredClassification } from "./classify-news-item";
 
-/** Story states that can still absorb newly collected items. */
-const OPEN_STORY_STATUSES = ["NEW", "PROCESSING", "AWAITING_EVIDENCE", "VERIFIED", "NEEDS_REVIEW"];
+/**
+ * Story states that can still absorb newly collected items.
+ *
+ * `REPORT_GENERATED` and `COMPLETED` are included deliberately. A story does not stop
+ * developing because we published about it: the outlets that pick an event up an hour later are
+ * covering the *same* story, and excluding published stories here made every one of them open a
+ * parallel story, which then produced a second article about the same event — the exact
+ * duplication the grouping step exists to prevent.
+ *
+ * `STORY_MATCH_WINDOW_HOURS` still bounds this, so an old story does not keep absorbing
+ * coverage forever. The state machine already allows COMPLETED → PROCESSING.
+ */
+const OPEN_STORY_STATUSES = [
+  "NEW",
+  "PROCESSING",
+  "AWAITING_EVIDENCE",
+  "VERIFIED",
+  "NEEDS_REVIEW",
+  "REPORT_GENERATED",
+  "COMPLETED",
+];
 
 export interface MatchStoryResult {
   newsItemId: string;
@@ -159,10 +179,15 @@ export async function matchNewsItemToStory(
         throw new NotFoundError("Story", storyId);
       }
 
-      const nextStoryStatus =
-        story.processingStatus === "NEW"
-          ? assertStoryTransition("NEW", "PROCESSING")
-          : story.processingStatus;
+      // A story that had already produced an article reopens: new coverage is new evidence, and
+      // the evidence evaluation that follows decides whether the live article needs updating.
+      const reopens =
+        story.processingStatus === "NEW" ||
+        story.processingStatus === "COMPLETED" ||
+        story.processingStatus === "REPORT_GENERATED";
+      const nextStoryStatus = reopens
+        ? assertStoryTransition(story.processingStatus as StoryStatus, "PROCESSING")
+        : story.processingStatus;
 
       await tx
         .update(stories)

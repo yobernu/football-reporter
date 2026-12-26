@@ -2,10 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { ArrowUpRight, OctagonX } from "lucide-react";
+import { ArrowUpRight, KeyRound, OctagonX } from "lucide-react";
 import { Callout, PageHeader } from "@/components/admin/primitives";
 import { Eyebrow } from "@/components/news/primitives";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/admin/status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "../../../lib/api-client";
@@ -24,6 +25,57 @@ interface OperationsResponse {
     jobsFailed: number;
     killSwitchEngaged: boolean;
   };
+  aiSpend: {
+    todayUsd: number;
+    dailyLimitUsd: number | null;
+    budgetUsedFraction: number | null;
+    runsToday: number;
+    unpricedRunsToday: number;
+  };
+  aiKeys: {
+    keys: Array<{
+      provider: string;
+      label: string;
+      fingerprint: string;
+      status: "available" | "cooling" | "exhausted" | "disabled";
+      cooldownUntil: string | null;
+      reason: string | null;
+      successCount: number;
+      failureCount: number;
+      lastUsedAt: string | null;
+    }>;
+    total: number;
+    available: number;
+    nextAvailableAt: string | null;
+  };
+}
+
+/**
+ * Key quota status, in the vocabulary the health badge already speaks. Cooling is a per-minute
+ * limit that clears in seconds, so it reads as degraded rather than as a failure; disabled is a
+ * key the provider rejected, which no amount of waiting fixes.
+ */
+const KEY_HEALTH = {
+  available: "healthy",
+  cooling: "degraded",
+  exhausted: "failing",
+  disabled: "inactive",
+} as const;
+
+/** "in 3h 12m", for a quota deadline. Relative, because the absolute time is rarely the point. */
+function untilLabel(iso: string | null): string | null {
+  if (!iso) {
+    return null;
+  }
+  const ms = Date.parse(iso) - Date.now();
+  if (Number.isNaN(ms) || ms <= 0) {
+    return "any moment";
+  }
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) {
+    return `in ${minutes}m`;
+  }
+  return `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 function Metric({
@@ -80,8 +132,15 @@ export default function AdminOverviewPage() {
   });
 
   const summary = ops.data?.summary;
+  const aiKeys = ops.data?.aiKeys;
+  const aiSpend = ops.data?.aiSpend;
   const loading = ops.isLoading;
   const dash = "—";
+
+  // Only a real shortage is worth an alarm: no configured key is the deterministic-fallback
+  // setup, which is a supported way to run and not a fault.
+  const keysExhausted = aiKeys !== undefined && aiKeys.total > 0 && aiKeys.available === 0;
+  const recoversIn = untilLabel(aiKeys?.nextAvailableAt ?? null);
 
   return (
     <>
@@ -183,6 +242,89 @@ export default function AdminOverviewPage() {
               attention={(summary?.jobsFailed ?? 0) > 0}
             />
           </div>
+        </section>
+
+        <section>
+          <Eyebrow index={3} className="mb-4">
+            AI capacity
+          </Eyebrow>
+
+          {keysExhausted ? (
+            <div className="border-warning/45 bg-warning/5 mb-4 flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border p-5">
+              <div className="flex items-start gap-3">
+                <KeyRound className="text-warning mt-0.5 size-5 shrink-0" aria-hidden />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Every AI key is out of quota.</p>
+                  <p className="text-muted-foreground text-sm">
+                    Report generation is paused{recoversIn ? ` and resumes ${recoversIn}` : ""}.
+                    Collection, classification and publishing continue; stories wait in the queue
+                    and are written when quota returns.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Metric
+              loading={loading}
+              label="Keys with quota"
+              value={aiKeys ? `${aiKeys.available}/${aiKeys.total}` : dash}
+              detail={
+                aiKeys && aiKeys.total === 0
+                  ? "No provider key has been used yet"
+                  : keysExhausted
+                    ? (recoversIn ?? "Waiting on a quota reset")
+                    : "Rotating across the pool"
+              }
+              attention={keysExhausted}
+            />
+            <Metric
+              loading={loading}
+              label="Spend today"
+              value={aiSpend ? `$${aiSpend.todayUsd.toFixed(2)}` : dash}
+              detail={
+                aiSpend?.dailyLimitUsd
+                  ? `of a $${aiSpend.dailyLimitUsd.toFixed(2)} ceiling`
+                  : "No daily ceiling set"
+              }
+              attention={(aiSpend?.budgetUsedFraction ?? 0) >= 0.9}
+            />
+            <Metric
+              loading={loading}
+              label="AI calls today"
+              value={aiSpend?.runsToday ?? dash}
+              detail={
+                aiSpend && aiSpend.unpricedRunsToday > 0
+                  ? `${aiSpend.unpricedRunsToday} on an unpriced model — the total is an undercount`
+                  : "Classification, evidence, reporting and review"
+              }
+              attention={(aiSpend?.unpricedRunsToday ?? 0) > 0}
+            />
+          </div>
+
+          {aiKeys && aiKeys.keys.length > 0 ? (
+            <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {aiKeys.keys.map((key) => (
+                <li
+                  key={`${key.provider}-${key.label}-${key.fingerprint}`}
+                  className="bg-card flex items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-xs"
+                >
+                  <span className="font-mono">
+                    {key.label} <span className="text-muted-foreground">{key.fingerprint}</span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {key.status === "available" ? null : (
+                      <span className="text-muted-foreground">
+                        {untilLabel(key.cooldownUntil) ?? key.reason ?? ""}
+                      </span>
+                    )}
+                    <StatusBadge kind="health" value={KEY_HEALTH[key.status]} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
 
         {ops.isError ? (

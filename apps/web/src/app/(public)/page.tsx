@@ -5,10 +5,14 @@ import { Eyebrow, Section, SectionHeader } from "@/components/news/primitives";
 import { Card } from "@/components/ui/card";
 import { fetchHome } from "@/features/public/api";
 
-export const dynamic = "force-dynamic";
+// Rendering is incremental: each fetch in `features/public/api.ts` declares its own window and
+// cache tags, and `POST /api/revalidate` purges them the moment an article changes.
 
 export const metadata: Metadata = {
-  title: `${APP_NAME} — Premier League Big Six news, transfers and analysis`,
+  // `absolute` so the root layout's "%s — AI Football Reporter" template does not repeat the
+  // name on the one page whose title already leads with it.
+  title: { absolute: `${APP_NAME} — Premier League Big Six news, transfers and analysis` },
+  alternates: { canonical: "/" },
   description:
     "Breaking news, transfer updates and analysis for Arsenal, Chelsea, Liverpool, Manchester City, Manchester United and Tottenham Hotspur, with every claim attributed to its original source.",
 };

@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 
 export const metadata: Metadata = {
-  title: `About & editorial standards — ${APP_NAME}`,
+  title: "About & editorial standards",
   description:
     "How this AI-assisted newsroom sources, verifies, labels and corrects its football reporting.",
   alternates: { canonical: "/about" },

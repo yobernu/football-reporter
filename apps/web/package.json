@@ -7,7 +7,8 @@
     "dev": "next dev -p 31302",
     "build": "next build",
     "start": "next start -p 31302",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@football-reporter/core": "workspace:*",

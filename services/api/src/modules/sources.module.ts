@@ -47,6 +47,9 @@ export async function createSource(
     permittedUseNotes?: string | null;
     supportedCategories?: string[];
     isActive?: boolean;
+    // Off unless an operator has established that this publisher's imagery may be republished:
+    // a public feed does not license the photography inside it.
+    imageUseAllowed?: boolean;
     collectionIntervalSeconds?: number;
     credentialReference?: string | null;
   },
@@ -76,6 +79,7 @@ export async function createSource(
       permittedUseNotes: input.permittedUseNotes?.trim() || null,
       supportedCategories: input.supportedCategories ?? [],
       isActive: input.isActive ?? true,
+      imageUseAllowed: input.imageUseAllowed ?? false,
       collectionIntervalSeconds: input.collectionIntervalSeconds ?? 900,
       credentialReference: input.credentialReference?.trim() || null,
     })
@@ -110,6 +114,7 @@ export async function updateSource(
     permittedUseNotes?: string | null;
     supportedCategories?: string[];
     isActive?: boolean;
+    imageUseAllowed?: boolean;
     collectionIntervalSeconds?: number;
     credentialReference?: string | null;
   },
@@ -143,6 +148,7 @@ export async function updateSource(
         ? { supportedCategories: patch.supportedCategories }
         : {}),
       ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
+      ...(patch.imageUseAllowed !== undefined ? { imageUseAllowed: patch.imageUseAllowed } : {}),
       ...(patch.collectionIntervalSeconds !== undefined
         ? { collectionIntervalSeconds: patch.collectionIntervalSeconds }
         : {}),

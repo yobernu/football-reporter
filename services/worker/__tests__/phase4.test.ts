@@ -201,6 +201,9 @@ describe("Phase 4 — report generation, validation, and editorial review", () =
         requiresManualReview: false,
         automaticPublishEnabled: true,
         minimumEvidenceLevel: "strong",
+        // See phase7.test.ts for the hourly ceiling; this suite publishes far more per hour
+        // than a real category would.
+        maxPublishesPerHour: null,
       })
       .where(eq(editorialPolicies.category, "transfers"));
   });

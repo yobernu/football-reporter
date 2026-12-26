@@ -1,6 +1,7 @@
 import { utcNow } from "@football-reporter/core";
 import {
   and,
+  desc,
   eq,
   newsItems,
   processingJobs,
@@ -123,6 +124,7 @@ export async function collectSourceOnce(
             description: normalized.description,
             permittedExcerpt: normalized.permittedExcerpt,
             author: normalized.author,
+            leadImageUrl: normalized.leadImageUrl,
             publishedAt: normalized.publishedAt,
             collectedAt: normalized.collectedAt,
             contentHash: normalized.contentHash,
@@ -228,8 +230,68 @@ export async function collectSourceOnce(
         .where(eq(processingJobs.id, processingJobId));
     }
 
+    await deactivateIfPersistentlyFailing(db, sourceId, failedAt);
+
     throw error;
   }
+}
+
+/** Consecutive failed collections after which a source stops being scheduled. */
+export const SOURCE_FAILURE_DEACTIVATE_THRESHOLD = Number(
+  process.env.SOURCE_FAILURE_DEACTIVATE_THRESHOLD ?? 10,
+);
+
+/**
+ * Stops scheduling a feed that has failed this many times in a row with no success between.
+ *
+ * A publisher that retires a feed, or starts refusing our collector, otherwise produces a
+ * failing job every interval forever: noise in the logs that buries real incidents, and
+ * pointless requests to a site that has said no. Deactivating is reversible from the admin
+ * console in one click, and the fetch logs explaining why are still there.
+ *
+ * A single success resets the streak, so an outage does not retire a healthy feed.
+ */
+export async function deactivateIfPersistentlyFailing(
+  db: Database,
+  sourceId: string,
+  now: Date,
+): Promise<boolean> {
+  if (
+    !Number.isFinite(SOURCE_FAILURE_DEACTIVATE_THRESHOLD) ||
+    SOURCE_FAILURE_DEACTIVATE_THRESHOLD <= 0
+  ) {
+    return false;
+  }
+
+  const recent = await db
+    .select({ status: sourceFetchLogs.status })
+    .from(sourceFetchLogs)
+    .where(eq(sourceFetchLogs.sourceId, sourceId))
+    .orderBy(desc(sourceFetchLogs.startedAt))
+    .limit(SOURCE_FAILURE_DEACTIVATE_THRESHOLD);
+
+  const allFailed =
+    recent.length >= SOURCE_FAILURE_DEACTIVATE_THRESHOLD &&
+    recent.every((entry) => entry.status !== "SUCCESS");
+
+  if (!allFailed) {
+    return false;
+  }
+
+  await db.update(sources).set({ isActive: false, updatedAt: now }).where(eq(sources.id, sourceId));
+
+  console.warn(
+    JSON.stringify({
+      level: "warn",
+      service: "worker",
+      job: "source.collect",
+      sourceId,
+      consecutiveFailures: recent.length,
+      msg: "Source deactivated after consecutive collection failures; re-enable it in the admin console once the feed is fixed",
+    }),
+  );
+
+  return true;
 }
 
 /**

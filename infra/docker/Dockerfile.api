@@ -17,6 +17,8 @@ ENV NODE_ENV=production
 COPY --from=deps /app ./
 # Prompt templates are read at runtime; PROMPTS_DIR can point elsewhere.
 COPY prompts ./prompts
+# The combined API+worker entry point, for hosts with no separate background worker.
+COPY scripts ./scripts
 
 EXPOSE 3000
 USER bun

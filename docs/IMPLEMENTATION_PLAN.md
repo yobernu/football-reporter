@@ -344,3 +344,68 @@ All transitions live in `packages/core` and are enforced in `services/api` / `se
   - Single GitHub Actions CI workflow (`oxfmt`, `oxlint`, `typecheck`, `vitest`, `next build`, migration check).
   - Full E2E suite covering **Flows A–E** + security checks (rate limits, SSRF check on source URLs, HTML/Markdown sanitization).
 - **Verify:** All unit, integration, and E2E tests (Flows A–E) pass in CI; container build and migration smoke test pass cleanly.
+
+---
+
+## 8. Post-V1 Plan (Phases 7–9)
+
+V1 closed with the pipeline, console, public site, containers and CI complete. These three
+phases took it from _structurally finished_ to _operating_. All three are implemented.
+
+### Phase 7 — Go live
+
+- **Built:**
+  - `packages/database/src/source-catalog.ts`: 11 verified public RSS feeds, each confirmed live
+    with the collector's own User-Agent, plus `OMITTED_SOURCES` recording what was rejected and
+    why. `scripts/verify-sources.ts` re-checks them before a deploy.
+  - `sources.publisher_key` so one publisher's many feeds count as one outlet (BR-003).
+  - Graded publishing policies: `editorial_policies.minimum_importance_score` and
+    `.max_publishes_per_hour`, enforced in `packages/validation`, with migration `0003`
+    upgrading only rows still holding V1's defaults.
+  - AI cost accounting: token and cost columns on `ai_runs`, a price table in
+    `packages/ai/src/pricing.ts`, and an `AI_DAILY_COST_LIMIT_USD` gate before the only
+    unbounded paid call.
+  - Operational health: queue depths, source auto-deactivation after repeated failures, a
+    `/health` that probes Postgres and Redis, and boot-time env validation in `packages/core`.
+- **Verified:** `services/worker/__tests__/phase7.test.ts`, `packages/core/__tests__/env.test.ts`,
+  `packages/ai/__tests__/pricing.test.ts`, plus deep-health and operations tests in the API suite.
+
+### Phase 8 — Follow stories instead of duplicating them
+
+- **Built:**
+  - `match-story.ts` lets `REPORT_GENERATED` and `COMPLETED` stories absorb later coverage, so
+    outlets reporting after the first article no longer open a parallel story.
+  - A `report.update` queue and `update-report.ts`, which regenerates from current evidence and
+    **validates the candidate before swapping it in** — a live article is never replaced by
+    text that could not itself be published.
+  - Cross-story duplicate detection over a 72-hour window in `packages/validation`.
+  - Byline and publisher-key grouping in `deriveSourceIndependenceGroup` (BR-003).
+  - `packages/ai/eval/`: hand-labelled fixtures and `pnpm eval:prompts`, which scores the
+    deterministic classifier offline and fails CI below its accuracy floors.
+- **Verified:** `services/worker/__tests__/phase8.test.ts`,
+  `packages/ai/__tests__/classification-eval.test.ts`, and the eval gate in CI.
+
+### Phase 9 — Deepen the reader product
+
+- **Built:**
+  - Imagery: feed image extraction across RSS, Media RSS and Atom (SSRF-checked),
+    `sources.image_use_allowed` defaulting to **false**, lead-image selection in
+    `packages/core/src/imagery.ts`, and our own badges and category artwork.
+  - Caching: tagged ISR windows replacing `cache: "no-store"`, `Cache-Control` on public API
+    responses with `no-store` everywhere else, and `POST /api/revalidate` called by the publish,
+    update and correction jobs so a correction reaches readers at once.
+  - SEO: `metadataBase`, `NewsArticle` JSON-LD with machine-readable citations, breadcrumbs,
+    `WebSite` + `Organization`, per-article Open Graph images, and a Google News sitemap.
+  - Atom feeds at `/feed.xml`, `/clubs/<slug>/feed.xml` and `/category/<slug>/feed.xml`.
+  - Fixtures and results from Football-Data.org's free tier, degrading to hidden without a key.
+- **Verified:** `packages/core/__tests__/imagery.test.ts`,
+  `packages/news-sources/__tests__/feed-imagery.test.ts` and `football-data.test.ts`,
+  `services/worker/__tests__/phase9.test.ts`, the cache-header and fixtures tests in the API
+  suite, and `apps/web/__tests__/` for the Atom and JSON-LD output.
+
+### Deferred to Phase 10
+
+The in-memory rate limiter in `services/api/src/middleware/rate-limit.ts` breaks across
+replicas and must move to Redis before a second API replica is ever run. The `setInterval`
+scheduler in `services/worker/src/main.ts` assumes a single worker. There is no load or
+browser-level E2E testing. None of it matters until the site has traffic.

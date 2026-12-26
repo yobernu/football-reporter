@@ -32,6 +32,7 @@ function context(overrides: Partial<ReportValidationContext> = {}): ReportValida
     storyId: "33333333-3333-4333-8333-333333333333",
     storyStatus: "VERIFIED",
     storyCategory: "transfers",
+    storyImportanceScore: 70,
     transferStage: "negotiations",
     verificationLevel: "strong",
     independentSourceCount: 2,
@@ -47,11 +48,14 @@ function context(overrides: Partial<ReportValidationContext> = {}): ReportValida
     policy: {
       category: "transfers",
       minimumEvidenceLevel: "strong",
+      minimumImportanceScore: 50,
+      maxPublishesPerHour: null,
       automaticPublishEnabled: true,
       requiresManualReview: false,
       globalKillSwitch: false,
       isActive: true,
     },
+    recentAutoPublishCount: 0,
     existingReports: [],
     ...overrides,
   };
@@ -282,6 +286,8 @@ describe("editorial policy (BR-001, FR-EDITORIAL-007/008)", () => {
         policy: {
           category: "transfers",
           minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 50,
+          maxPublishesPerHour: null,
           automaticPublishEnabled: true,
           requiresManualReview: true,
           globalKillSwitch: false,
@@ -304,6 +310,8 @@ describe("editorial policy (BR-001, FR-EDITORIAL-007/008)", () => {
         policy: {
           category: "transfers",
           minimumEvidenceLevel: "official",
+          minimumImportanceScore: 50,
+          maxPublishesPerHour: null,
           automaticPublishEnabled: true,
           requiresManualReview: false,
           globalKillSwitch: false,
@@ -317,12 +325,128 @@ describe("editorial policy (BR-001, FR-EDITORIAL-007/008)", () => {
     expect(result.findings.map((item) => item.code)).toContain("POLICY_EVIDENCE_THRESHOLD");
   });
 
+  it("holds a well-evidenced but minor story back from the front page", () => {
+    // True, checkable, and still not worth publishing unattended.
+    const result = runReportValidationRules(
+      context({
+        storyImportanceScore: 31,
+        policy: {
+          category: "transfers",
+          minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 60,
+          maxPublishesPerHour: null,
+          automaticPublishEnabled: true,
+          requiresManualReview: false,
+          globalKillSwitch: false,
+          isActive: true,
+        },
+      }),
+      draft(),
+    );
+
+    expect(result.autoPublishEligible).toBe(false);
+    expect(result.findings.map((item) => item.code)).toContain("POLICY_IMPORTANCE_THRESHOLD");
+    // Still an editor's call to make, not a factual defect.
+    expect(result.approvable).toBe(true);
+  });
+
+  it("publishes a story that clears the importance floor", () => {
+    const result = runReportValidationRules(
+      context({
+        storyImportanceScore: 72,
+        policy: {
+          category: "transfers",
+          minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 60,
+          maxPublishesPerHour: null,
+          automaticPublishEnabled: true,
+          requiresManualReview: false,
+          globalKillSwitch: false,
+          isActive: true,
+        },
+      }),
+      draft(),
+    );
+
+    expect(result.findings.map((item) => item.code)).not.toContain("POLICY_IMPORTANCE_THRESHOLD");
+    expect(result.autoPublishEligible).toBe(true);
+  });
+
+  it("stops publishing once the category has hit its hourly ceiling", () => {
+    // The circuit breaker: a flooding feed, or a grouping bug that splits one event into many
+    // stories, must not be able to take the whole front page.
+    const result = runReportValidationRules(
+      context({
+        recentAutoPublishCount: 4,
+        policy: {
+          category: "transfers",
+          minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 50,
+          maxPublishesPerHour: 4,
+          automaticPublishEnabled: true,
+          requiresManualReview: false,
+          globalKillSwitch: false,
+          isActive: true,
+        },
+      }),
+      draft(),
+    );
+
+    expect(result.autoPublishEligible).toBe(false);
+    expect(result.findings.map((item) => item.code)).toContain("POLICY_RATE_LIMIT");
+  });
+
+  it("keeps publishing while the category is below its ceiling", () => {
+    const result = runReportValidationRules(
+      context({
+        recentAutoPublishCount: 3,
+        policy: {
+          category: "transfers",
+          minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 50,
+          maxPublishesPerHour: 4,
+          automaticPublishEnabled: true,
+          requiresManualReview: false,
+          globalKillSwitch: false,
+          isActive: true,
+        },
+      }),
+      draft(),
+    );
+
+    expect(result.findings.map((item) => item.code)).not.toContain("POLICY_RATE_LIMIT");
+    expect(result.autoPublishEligible).toBe(true);
+  });
+
+  it("applies no ceiling when the category has none configured", () => {
+    const result = runReportValidationRules(
+      context({
+        recentAutoPublishCount: 500,
+        policy: {
+          category: "transfers",
+          minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 50,
+          maxPublishesPerHour: null,
+          automaticPublishEnabled: true,
+          requiresManualReview: false,
+          globalKillSwitch: false,
+          isActive: true,
+        },
+      }),
+      draft(),
+    );
+
+    expect(result.findings.map((item) => item.code)).not.toContain("POLICY_RATE_LIMIT");
+  });
+
   it("blocks automation while the global kill switch is engaged", () => {
     const result = runReportValidationRules(
       context({
         policy: {
           category: "transfers",
           minimumEvidenceLevel: "strong",
+          minimumImportanceScore: 50,
+          maxPublishesPerHour: null,
           automaticPublishEnabled: true,
           requiresManualReview: false,
           globalKillSwitch: true,

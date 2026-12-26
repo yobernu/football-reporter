@@ -25,6 +25,8 @@ export const VALIDATION_CODES = [
   "POLICY_MANUAL_REVIEW",
   "POLICY_AUTO_PUBLISH_DISABLED",
   "POLICY_KILL_SWITCH",
+  "POLICY_IMPORTANCE_THRESHOLD",
+  "POLICY_RATE_LIMIT",
   "STORY_BLOCKED",
   "AI_REVIEW_FAILED",
   "UNSAFE_MARKUP",
@@ -83,6 +85,10 @@ export interface EvidenceReference {
 export interface EditorialPolicySnapshot {
   category: string;
   minimumEvidenceLevel: EvidenceLevel;
+  /** Importance floor below which a story never auto-publishes (FR-PRIORITY-004). */
+  minimumImportanceScore: number;
+  /** Trailing-hour ceiling on automatic publications in this category; null means none. */
+  maxPublishesPerHour: number | null;
   automaticPublishEnabled: boolean;
   requiresManualReview: boolean;
   globalKillSwitch: boolean;
@@ -93,11 +99,14 @@ export interface ReportValidationContext {
   storyId: string;
   storyStatus: string;
   storyCategory: string;
+  storyImportanceScore: number;
   transferStage: TransferStage | null;
   verificationLevel: EvidenceLevel;
   independentSourceCount: number;
   evidence: readonly EvidenceReference[];
   policy: EditorialPolicySnapshot | null;
+  /** Automatic publications in this category during the trailing hour, for the rate ceiling. */
+  recentAutoPublishCount: number;
   /** Titles and slugs of reports that already exist for duplicate detection. */
   existingReports: ReadonlyArray<{ id: string; title: string; slug: string; status: string }>;
 }

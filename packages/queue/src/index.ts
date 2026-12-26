@@ -10,6 +10,7 @@ export const QUEUE_NAMES = {
   STORY_EVALUATE_EVIDENCE: "story-evaluate-evidence",
   REPORT_GENERATE: "report-generate",
   REPORT_VALIDATE: "report-validate",
+  REPORT_UPDATE: "report-update",
   REPORT_PUBLISH: "report-publish",
   REPORT_RECHECK: "report-recheck",
   REPORT_CORRECT: "report-correct",
@@ -129,4 +130,64 @@ export function createWorker<TData>(
     connection: options.connection ?? getRedisConnection(),
     concurrency: options.concurrency ?? 3,
   });
+}
+
+export interface QueueDepth {
+  queue: string;
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+}
+
+/**
+ * Backlog per queue, for the operations console.
+ *
+ * `processing_jobs` only mirrors source collection, so the admin job table alone cannot show
+ * that, say, report generation has stalled with two hundred stories waiting. This reads the
+ * queues themselves.
+ *
+ * Each queue is opened and closed per call: this runs on an admin page view, not in a loop, and
+ * holding eleven idle Redis connections in the API process to serve it would cost more than it
+ * saves. A queue that cannot be reached reports zeroes rather than failing the whole page.
+ */
+export async function getQueueDepths(connection = getRedisConnection()): Promise<QueueDepth[]> {
+  return Promise.all(
+    Object.values(QUEUE_NAMES).map(async (name) => {
+      const queue = new Queue(name, { connection });
+      try {
+        const counts = await queue.getJobCounts("waiting", "active", "delayed", "failed");
+        return {
+          queue: name,
+          waiting: counts.waiting ?? 0,
+          active: counts.active ?? 0,
+          delayed: counts.delayed ?? 0,
+          failed: counts.failed ?? 0,
+        };
+      } catch {
+        return { queue: name, waiting: 0, active: 0, delayed: 0, failed: 0 };
+      } finally {
+        await queue.close();
+      }
+    }),
+  );
+}
+
+/**
+ * True when Redis answers. Used by the API's deep health check.
+ *
+ * Asks a real queue for its counts rather than pinging the raw client: that exercises the same
+ * path the pipeline uses, so a Redis that accepts connections but rejects commands (wrong
+ * database, auth expired, out of memory) reports unhealthy instead of healthy.
+ */
+export async function checkRedisReachable(connection = getRedisConnection()): Promise<boolean> {
+  const queue = new Queue(QUEUE_NAMES.SOURCE_COLLECT, { connection });
+  try {
+    await queue.getJobCounts("waiting");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await queue.close();
+  }
 }

@@ -3,6 +3,7 @@ import {
   createDb,
   editorialPolicies,
   eq,
+  fixtures,
   evidence,
   inArray,
   newsItems,
@@ -514,5 +515,92 @@ describe("Phase 5 public website API", () => {
     });
     expect(res.status).toBe(400);
     expect(publishEnqueued).toHaveLength(0);
+  });
+
+  describe("Phase 9 — cache headers", () => {
+    it("lets a shared cache hold public article data", async () => {
+      for (const path of ["/api/v1/home", "/api/v1/articles", "/api/v1/transfers"]) {
+        const res = await request(path);
+        const header = res.headers.get("cache-control") ?? "";
+        expect(header, path).toMatch(/^public, s-maxage=\d+, stale-while-revalidate=\d+$/);
+      }
+    });
+
+    it("never caches an admin response", async () => {
+      // Drafts, evidence notes and queue state must not sit in a shared cache.
+      for (const path of ["/api/v1/admin/reports", "/api/v1/admin/sources"]) {
+        const res = await request(path, { headers: { Cookie: sessionCookie } });
+        expect(res.headers.get("cache-control"), path).toBe("no-store");
+      }
+    });
+
+    it("never caches health or search", async () => {
+      // A cached health check is useless to a load balancer, and the search query space is
+      // unbounded, so each distinct phrase would pin its own entry.
+      expect((await request("/api/v1/health")).headers.get("cache-control")).toBe("no-store");
+      expect((await request("/api/v1/search?q=arsenal")).headers.get("cache-control")).toBe(
+        "no-store",
+      );
+    });
+  });
+
+  describe("Phase 9 — fixtures", () => {
+    const externalId = `public-test-${Date.now()}`;
+
+    afterAll(async () => {
+      await db.delete(fixtures).where(eq(fixtures.externalId, externalId));
+    });
+
+    it("answers with empty lists when no fixture data has been synced", async () => {
+      const res = await request("/api/v1/fixtures");
+      expect(res.status).toBe(200);
+
+      const body = (await res.json()) as { upcoming: unknown[]; results: unknown[] };
+      expect(Array.isArray(body.upcoming)).toBe(true);
+      expect(Array.isArray(body.results)).toBe(true);
+    });
+
+    it("serves a stored fixture with its club slugs resolved", async () => {
+      const [arsenal] = await db
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.slug, "arsenal"))
+        .limit(1);
+
+      await db.insert(fixtures).values({
+        externalId,
+        competition: "Premier League",
+        competitionCode: "PL",
+        kickoffAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000),
+        status: "TIMED",
+        homeTeamId: arsenal?.id ?? null,
+        homeTeamName: "Arsenal",
+        awayTeamName: "Brentford",
+      });
+
+      const res = await request("/api/v1/fixtures");
+      const body = (await res.json()) as {
+        upcoming: Array<{ id: string; homeTeamSlug: string | null; awayTeamSlug: string | null }>;
+      };
+
+      const match = body.upcoming.find((entry) => entry.homeTeamSlug === "arsenal");
+      expect(match).toBeDefined();
+      // An unmonitored opponent stays unlinked rather than being guessed at.
+      expect(match?.awayTeamSlug).toBeNull();
+    });
+
+    it("serves a club's next fixture on its own endpoint", async () => {
+      const res = await request("/api/v1/teams/arsenal/fixtures");
+      expect(res.status).toBe(200);
+
+      const body = (await res.json()) as { next: { homeTeamName: string } | null };
+      expect(body.next?.homeTeamName).toBe("Arsenal");
+    });
+
+    it("answers for a club that does not exist without failing", async () => {
+      const res = await request("/api/v1/teams/not-a-club/fixtures");
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ next: null, last: null });
+    });
   });
 });

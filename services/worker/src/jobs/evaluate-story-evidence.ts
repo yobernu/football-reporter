@@ -80,8 +80,10 @@ interface StoryNewsItemRow {
   sourceId: string;
   sourceName: string;
   sourceType: string;
+  publisherKey: string | null;
   reliabilityLevel: string;
   attributedOutlet: string | null;
+  author: string | null;
 }
 
 /**
@@ -109,9 +111,11 @@ export async function evaluateStoryEvidence(
       publishedAt: newsItems.publishedAt,
       processingStatus: newsItems.processingStatus,
       sourceMetadata: newsItems.sourceMetadata,
+      author: newsItems.author,
       sourceId: sources.id,
       sourceName: sources.name,
       sourceType: sources.sourceType,
+      publisherKey: sources.publisherKey,
       reliabilityLevel: sources.reliabilityLevel,
     })
     .from(storyNewsItems)
@@ -127,7 +131,9 @@ export async function evaluateStoryEvidence(
     sourceId: row.sourceId,
     sourceName: row.sourceName,
     sourceType: row.sourceType,
+    publisherKey: row.publisherKey,
     reliabilityLevel: row.reliabilityLevel,
+    author: row.author,
     attributedOutlet:
       (row.sourceMetadata as { classification?: { attributedOutlet?: string | null } })
         .classification?.attributedOutlet ?? null,
@@ -230,7 +236,9 @@ export async function evaluateStoryEvidence(
 
     const independenceGroup = deriveSourceIndependenceGroup({
       sourceId: item?.sourceId ?? claim.newsItemId,
+      publisherKey: item?.publisherKey ?? null,
       attributedOutlet: claim.attributedOutlet ?? item?.attributedOutlet ?? null,
+      author: item?.author ?? null,
       isOfficialAnnouncement: isOfficial,
     });
 

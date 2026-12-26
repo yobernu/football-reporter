@@ -10,6 +10,7 @@ const PRIMARY_NAV = [
   { href: "/transfers", label: "Transfers" },
   { href: "/category/breaking-news", label: "Breaking" },
   { href: "/category/match-reports", label: "Match Reports" },
+  { href: "/fixtures", label: "Fixtures" },
   { href: "/category/analysis", label: "Analysis" },
 ];
 

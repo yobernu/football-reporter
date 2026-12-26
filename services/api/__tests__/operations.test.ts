@@ -274,4 +274,71 @@ describe("Phase 6 operations console API", () => {
     });
     expect(res.status).toBe(400);
   });
+
+  it("reports today's AI spend and queue backlog alongside the pipeline counts", async () => {
+    const res = await request("/api/v1/admin/operations", {
+      headers: { Cookie: sessionCookie },
+    });
+    const body = (await res.json()) as {
+      summary: { queueBacklog: number; queueFailed: number };
+      aiSpend: {
+        todayUsd: number;
+        dailyLimitUsd: number | null;
+        budgetUsedFraction: number | null;
+        runsToday: number;
+        unpricedRunsToday: number;
+      };
+      queues: Array<{ queue: string; waiting: number }>;
+    };
+
+    expect(res.status).toBe(200);
+    expect(typeof body.aiSpend.todayUsd).toBe("number");
+    expect(typeof body.aiSpend.runsToday).toBe("number");
+    expect(typeof body.summary.queueBacklog).toBe("number");
+    expect(Array.isArray(body.queues)).toBe(true);
+
+    // With no limit configured, the console must show "no limit" rather than a 0% bar, which
+    // would read as the exact opposite of what it means.
+    if (body.aiSpend.dailyLimitUsd === null) {
+      expect(body.aiSpend.budgetUsedFraction).toBeNull();
+    }
+  });
+
+  it("breaks AI usage down by task so an operator can see where the budget goes", async () => {
+    const res = await request("/api/v1/admin/ai-usage", {
+      headers: { Cookie: sessionCookie },
+    });
+    const body = (await res.json()) as {
+      tasks: Array<{ taskType: string; runs: number; costUsd: number }>;
+    };
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(body.tasks)).toBe(true);
+  });
+
+  it("requires an administrator session for AI usage", async () => {
+    const res = await request("/api/v1/admin/ai-usage");
+    expect(res.status).toBe(401);
+  });
+
+  // Kept inside this describe on purpose: its afterAll closes the shared postgres client, so a
+  // sibling describe would see a dead database and a misleading 503.
+  it("reports each dependency on the deep health check, and never how to reach it", async () => {
+    const res = await request("/api/v1/health");
+    const body = (await res.json()) as {
+      status: string;
+      dependencies: { database: boolean; redis: boolean };
+    };
+
+    expect(res.status).toBe(200);
+    expect(body.status).toBe("ok");
+    expect(body.dependencies.database).toBe(true);
+    expect(body.dependencies.redis).toBe(true);
+
+    // NFR-SEC-008: a health body is not a secret-bearing surface.
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain("postgres://");
+    expect(serialized).not.toContain("redis://");
+    expect(serialized).not.toMatch(/password/i);
+  });
 });

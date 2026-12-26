@@ -62,3 +62,22 @@ export class AINotConfiguredError extends Error {
     this.name = "AINotConfiguredError";
   }
 }
+
+/**
+ * Every key this provider holds is out of quota.
+ *
+ * Distinct from a generic provider failure because the caller's response differs: a failed call
+ * is worth retrying, a spent pool is worth waiting out. The worker uses `retryAt` to park the
+ * AI-dependent queues until a key's quota resets instead of grinding through retries that
+ * cannot succeed.
+ */
+export class AIQuotaExhaustedError extends AIProviderError {
+  /** When the first key becomes usable again, or null when nothing is scheduled to recover. */
+  readonly retryAt: Date | null;
+
+  constructor(provider: string, message: string, retryAt: Date | null = null) {
+    super(provider, message, 429);
+    this.name = "AIQuotaExhaustedError";
+    this.retryAt = retryAt;
+  }
+}

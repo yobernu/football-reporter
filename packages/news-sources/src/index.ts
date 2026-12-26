@@ -1,3 +1,4 @@
+export * from "./football-data-provider";
 export * from "./normalize";
 export * from "./rest-provider";
 export * from "./sanitize";

@@ -3,18 +3,12 @@ import {
   ValidationError,
   WEBSITE_PLATFORM,
   assertReportTransition,
-  clampExcerpt,
   utcNow,
   type ReportStatus,
 } from "@football-reporter/core";
-import {
-  and,
-  eq,
-  publications,
-  reportRevisions,
-  reports,
-  type Database,
-} from "@football-reporter/database";
+import { and, eq, publications, reports, type Database } from "@football-reporter/database";
+import { writeRevisionAndReplaceText } from "./report-revisions";
+import { revalidateReport, type RevalidateDeps } from "./revalidate-site";
 
 export interface CorrectReportInput {
   reportId: string;
@@ -24,6 +18,8 @@ export interface CorrectReportInput {
   title?: string;
   summary?: string;
   body?: string;
+  /** Overrides for the reader-cache purge; tests inject a fetch here. */
+  revalidate?: RevalidateDeps;
 }
 
 export interface CorrectReportResult {
@@ -66,41 +62,28 @@ export async function correctReportById(
   const nextStatus = assertReportTransition(currentStatus, "CORRECTED");
   const now = utcNow();
 
-  const revisionId = await db.transaction(async (tx) => {
-    const [revision] = await tx
-      .insert(reportRevisions)
-      .values({
-        reportId: input.reportId,
-        // The revision preserves the text as readers saw it before the correction.
-        title: report.title,
-        summary: report.summary,
-        body: report.body,
-        revisionReason: clampExcerpt(reason, 500),
-        revisionType: "correction",
-        editedBy: input.editedBy,
-      })
-      .returning({ id: reportRevisions.id });
-
-    if (!revision) {
-      throw new Error("Failed to record correction revision");
-    }
-
-    await tx
-      .update(reports)
-      .set({
-        ...(input.title !== undefined ? { title: clampExcerpt(input.title, 200) } : {}),
-        ...(input.summary !== undefined ? { summary: clampExcerpt(input.summary, 500) } : {}),
-        ...(input.body !== undefined ? { body: input.body.trim() } : {}),
+  const revisionId = await db.transaction(async (tx) =>
+    writeRevisionAndReplaceText(tx, {
+      reportId: input.reportId,
+      // The revision preserves the text as readers saw it before the correction.
+      current: { title: report.title, summary: report.summary, body: report.body },
+      next: {
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.summary !== undefined ? { summary: input.summary } : {}),
+        ...(input.body !== undefined ? { body: input.body } : {}),
+      },
+      reason,
+      revisionType: "correction",
+      editedBy: input.editedBy,
+      reportFields: {
         editorialStatus: nextStatus,
         // A corrected article stays live; only its text and notice change.
         publicationStatus: "PUBLISHED",
         generatedBy: "ai+human",
         updatedAt: now,
-      })
-      .where(eq(reports.id, input.reportId));
-
-    return revision.id;
-  });
+      },
+    }),
+  );
 
   const [publication] = await db
     .select({ publicUrl: publications.publicUrl })
@@ -109,6 +92,10 @@ export async function correctReportById(
       and(eq(publications.reportId, input.reportId), eq(publications.platform, WEBSITE_PLATFORM)),
     )
     .limit(1);
+
+  // A correction is the one change readers must not wait a cache window for: a known-wrong
+  // sentence staying up for five minutes because a page has not expired is not acceptable.
+  await revalidateReport(db, input.reportId, input.revalidate);
 
   return {
     reportId: input.reportId,

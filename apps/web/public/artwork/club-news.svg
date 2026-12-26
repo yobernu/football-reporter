@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Club News">
+  <title>Club News</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F766E"/>
+      <stop offset="1" stop-color="#134E4A"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#g)"/>
+  <path d="M300 110 l96 44 v70 c0 56 -42 94 -96 112 c-54 -18 -96 -56 -96 -112 v-70 z" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="12"/>
+</svg>

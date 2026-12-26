@@ -16,6 +16,7 @@ import {
   type TeamAliasMatch,
   assertNewsItemTransition,
   computeImportanceScore,
+  inferCategoryDeterministically,
   inferTransferStage,
   matchTeamAliases,
   resolveClubNamesToTeams,
@@ -61,31 +62,6 @@ export interface ClassifyNewsItemDeps {
   promptVersion?: string;
   importanceWeights?: ImportanceWeights;
   now?: Date;
-}
-
-const KEYWORD_CATEGORY_RULES: ReadonlyArray<{ category: string; keywords: readonly string[] }> = [
-  { category: "analysis", keywords: ["analysis", "tactical", "explained", "opinion"] },
-  { category: "match-previews", keywords: ["preview", "team news ahead", "predicted lineup"] },
-  { category: "match-reports", keywords: ["full-time", "beat", "draw", "match report", "defeat"] },
-  {
-    category: "injuries-and-suspensions",
-    keywords: ["injury", "injured", "suspended", "ban", "sidelined", "hamstring"],
-  },
-  {
-    category: "transfers",
-    keywords: ["transfer", "signing", "sign", "bid", "fee", "loan", "contract", "deal"],
-  },
-];
-
-/** AI-free category inference used when no provider is configured or the AI call fails. */
-function inferCategoryDeterministically(text: string): string {
-  const haystack = text.toLowerCase();
-  for (const rule of KEYWORD_CATEGORY_RULES) {
-    if (rule.keywords.some((keyword) => haystack.includes(keyword))) {
-      return rule.category;
-    }
-  }
-  return "club-news";
 }
 
 async function loadTeamAliasEntries(db: Database): Promise<TeamAliasEntry[]> {

@@ -1,3 +1,4 @@
+import { getAiKeyHealth, getDailyAiSpend, readDailyCostLimit } from "@football-reporter/ai";
 import { NotFoundError, ValidationError, utcNow } from "@football-reporter/core";
 import {
   and,
@@ -9,6 +10,7 @@ import {
   sql,
   type Database,
 } from "@football-reporter/database";
+import { getQueueDepths } from "@football-reporter/queue";
 import { recordAdminAction } from "./audit.module";
 import type { SourceCollectEnqueuer } from "./sources.module";
 
@@ -57,6 +59,21 @@ export async function getOperationsSummary(db: Database) {
         AS kill_switch_engaged
   `);
 
+  // Spend and queue backlog come from outside Postgres, so neither is allowed to fail the page:
+  // an operator looking at a struggling newsroom needs the numbers that *are* available.
+  const [spend, queues, keyHealth] = await Promise.all([
+    getDailyAiSpend(db).catch(() => ({ totalUsd: 0, unpricedRuns: 0, totalRuns: 0 })),
+    getQueueDepths().catch(() => []),
+    getAiKeyHealth(db).catch(() => ({
+      keys: [],
+      total: 0,
+      available: 0,
+      nextAvailableAt: null,
+    })),
+  ]);
+
+  const limitUsd = readDailyCostLimit();
+
   return {
     summary: {
       sourcesTotal: row?.sources_total ?? 0,
@@ -70,7 +87,65 @@ export async function getOperationsSummary(db: Database) {
       jobsPending: row?.jobs_pending ?? 0,
       jobsFailed: row?.jobs_failed ?? 0,
       killSwitchEngaged: row?.kill_switch_engaged ?? false,
+      queueBacklog: queues.reduce((total, queue) => total + queue.waiting + queue.delayed, 0),
+      queueFailed: queues.reduce((total, queue) => total + queue.failed, 0),
     },
+    aiSpend: {
+      todayUsd: Number(spend.totalUsd.toFixed(4)),
+      dailyLimitUsd: limitUsd,
+      // Null rather than 0 when no limit is set, so the console shows "no limit" and not "0% of
+      // budget used", which would read as the opposite of what it means.
+      budgetUsedFraction:
+        limitUsd === null ? null : Number(Math.min(1, spend.totalUsd / limitUsd).toFixed(4)),
+      runsToday: spend.totalRuns,
+      // Calls on a model with no price entry. Their cost is real but is not in the total, so a
+      // non-zero figure here means the daily total is an undercount.
+      unpricedRunsToday: spend.unpricedRuns,
+    },
+    // Which provider keys still have quota. On the free tier this, not the spend ceiling, is
+    // what decides whether the newsroom can write anything: once every key is out, report
+    // generation is paused by the worker until the quota resets. An empty list means no key
+    // has been used yet (or none is configured), not that every key is spent.
+    aiKeys: keyHealth,
+    queues,
+  };
+}
+
+/** Per-task AI usage for the day, so an operator can see which stage is spending the budget. */
+export async function getAiUsageBreakdown(db: Database) {
+  const rows = await db.execute<{
+    task_type: string;
+    runs: number;
+    failures: number;
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: string;
+    avg_latency_ms: number | null;
+  }>(sql`
+    SELECT
+      task_type,
+      count(*)::int AS runs,
+      count(*) FILTER (WHERE status = 'FAILED')::int AS failures,
+      coalesce(sum(input_tokens), 0)::int AS input_tokens,
+      coalesce(sum(output_tokens), 0)::int AS output_tokens,
+      coalesce(sum(estimated_cost_usd), 0)::text AS cost_usd,
+      avg(latency_ms)::int AS avg_latency_ms
+    FROM ai_runs
+    WHERE started_at >= date_trunc('day', now() AT TIME ZONE 'utc')
+    GROUP BY task_type
+    ORDER BY cost_usd DESC
+  `);
+
+  return {
+    tasks: rows.map((row) => ({
+      taskType: row.task_type,
+      runs: row.runs,
+      failures: row.failures,
+      inputTokens: row.input_tokens,
+      outputTokens: row.output_tokens,
+      costUsd: Number(row.cost_usd),
+      avgLatencyMs: row.avg_latency_ms,
+    })),
   };
 }
 

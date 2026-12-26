@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Download, PauseCircle, PlayCircle, ScrollText, X } from "lucide-react";
+import { Download, Image, ImageOff, PauseCircle, PlayCircle, ScrollText, X } from "lucide-react";
 import { Cell, DataTable, EmptyRow, Row } from "@/components/admin/data-table";
 import { ActionResult, Field, PageHeader, Panel } from "@/components/admin/primitives";
 import { MonoValue, StatusBadge, Timestamp } from "@/components/admin/status";
@@ -20,6 +20,7 @@ interface SourceRow {
   reliabilityLevel: string;
   licenseType: string;
   isActive: boolean;
+  imageUseAllowed: boolean;
   collectionIntervalSeconds: number;
   lastSuccessAt: string | null;
   lastFailureAt: string | null;
@@ -89,6 +90,17 @@ export default function AdminSourcesPage() {
       apiFetch(`/api/v1/admin/sources/${source.id}`, {
         method: "PATCH",
         body: JSON.stringify({ isActive: !source.isActive }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "sources"] });
+    },
+  });
+
+  const imageUseMutation = useMutation({
+    mutationFn: (source: SourceRow) =>
+      apiFetch(`/api/v1/admin/sources/${source.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ imageUseAllowed: !source.imageUseAllowed }),
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "sources"] });
@@ -227,9 +239,12 @@ export default function AdminSourcesPage() {
                 <StatusBadge kind="verification" value={source.reliabilityLevel} />
               </Cell>
               <Cell>
-                <Badge variant={source.isActive ? "success" : "secondary"}>
-                  {source.isActive ? "active" : "paused"}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant={source.isActive ? "success" : "secondary"}>
+                    {source.isActive ? "active" : "paused"}
+                  </Badge>
+                  {source.imageUseAllowed ? <Badge variant="secondary">images</Badge> : null}
+                </div>
               </Cell>
               <Cell>
                 <Timestamp value={source.lastSuccessAt} />
@@ -247,6 +262,21 @@ export default function AdminSourcesPage() {
                   <Button variant="outline" size="sm" onClick={() => toggleMutation.mutate(source)}>
                     {source.isActive ? <PauseCircle aria-hidden /> : <PlayCircle aria-hidden />}
                     {source.isActive ? "Pause" : "Activate"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => imageUseMutation.mutate(source)}
+                    // A public feed does not license the photography inside it. Only turn this
+                    // on for a source whose image rights you have actually established.
+                    title={
+                      source.imageUseAllowed
+                        ? "Stop using this publisher's images"
+                        : "Allow this publisher's images (rights must be established first)"
+                    }
+                  >
+                    {source.imageUseAllowed ? <ImageOff aria-hidden /> : <Image aria-hidden />}
+                    {source.imageUseAllowed ? "Block images" : "Allow images"}
                   </Button>
                   <Button
                     variant="ghost"

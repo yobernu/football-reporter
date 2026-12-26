@@ -1,0 +1,1 @@
+ALTER TABLE "publications" ADD COLUMN "trigger" text DEFAULT 'automatic' NOT NULL;

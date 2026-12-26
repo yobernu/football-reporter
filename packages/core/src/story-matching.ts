@@ -1,3 +1,4 @@
+import { containsPhrase } from "./classification";
 import type { ConfirmationStatus, EvidenceLevel, TransferStage } from "./domain";
 import { normalizeAlias } from "./utils";
 
@@ -174,11 +175,29 @@ const TRANSFER_STAGE_RULES: ReadonlyArray<{ stage: TransferStage; keywords: read
   { stage: "medical", keywords: ["medical", "final steps", "set to sign", "here we go"] },
   {
     stage: "official",
-    keywords: ["officially", "official announcement", "club confirms", "announce the signing"],
+    keywords: [
+      "officially",
+      "official announcement",
+      "club confirms",
+      "announce the signing",
+      "announced the signing",
+      "confirm the signing",
+      "confirms the signing",
+      "confirmed the signing",
+    ],
   },
   {
     stage: "completed",
-    keywords: ["completed the signing", "has signed", "deal completed", "registered"],
+    keywords: [
+      "completed the signing",
+      "completed his move",
+      "completed her move",
+      "completed the move",
+      "completed the transfer",
+      "has signed",
+      "deal completed",
+      "registered",
+    ],
   },
 ];
 
@@ -191,7 +210,10 @@ export function inferTransferStage(text: string): TransferStage | null {
 
   let inferred: TransferStage | null = null;
   for (const rule of TRANSFER_STAGE_RULES) {
-    if (rule.keywords.some((keyword) => haystack.includes(normalizeAlias(keyword)))) {
+    // Whole words, for the same reason as category inference: substring matching fired "offer"
+    // on "offered" and "ban" on "urban", and a stage read too strongly changes what wording the
+    // article is allowed to use (BR-002).
+    if (rule.keywords.some((keyword) => containsPhrase(haystack, normalizeAlias(keyword)))) {
       inferred = rule.stage;
     }
   }

@@ -16,23 +16,68 @@ const EVIDENCE_RANK: Record<EvidenceLevel, number> = {
 export interface IndependenceGroupInput {
   sourceId: string;
   /**
+   * Identifies the newsroom behind the feed, where several feeds belong to one publisher.
+   * BBC's main football feed and its per-club feeds are separate `sources` rows but one outlet;
+   * without this, one BBC story arriving on two of its own feeds would look like two
+   * independent confirmations (BR-003).
+   */
+  publisherKey?: string | null;
+  /**
    * The outlet a report attributes its information to ("according to Sky Sports").
    * Syndicated rewrites of the same original report share this value (BR-003).
    */
   attributedOutlet?: string | null;
+  /** The bylined journalist, where the feed exposes one. */
+  author?: string | null;
   /** True when the news item itself is the official announcement (club/league feed). */
   isOfficialAnnouncement?: boolean;
+}
+
+/** Bylines that name a desk, not a reporter, and so say nothing about a report's origin. */
+const GENERIC_BYLINES = new Set([
+  "staff",
+  "staff writer",
+  "staff reporter",
+  "newsdesk",
+  "news desk",
+  "sport staff",
+  "sports staff",
+  "press association",
+  "pa sport",
+  "pa media",
+  "reuters",
+  "afp",
+  "editor",
+  "admin",
+]);
+
+/** The outlet identity to fall back on: the publisher where known, else the individual feed. */
+function outletIdentity(input: IndependenceGroupInput): string {
+  const publisher = input.publisherKey?.trim();
+  if (publisher) {
+    const normalized = normalizeAlias(publisher);
+    if (normalized) {
+      return `publisher:${normalized}`;
+    }
+  }
+  return `source:${input.sourceId}`;
 }
 
 /**
  * Derives the independence group that an evidence record belongs to.
  * Items tracing back to the same originating report share a group, so repeated syndication
  * can never inflate the independent-source count (BR-003, FR-EVIDENCE-006).
+ *
+ * Precedence runs from the most specific origin signal to the least: an official announcement,
+ * then the outlet a report credits, then the journalist who filed it, then the publisher. The
+ * byline matters because a staff reporter's copy frequently runs across several titles with no
+ * "according to" anywhere in it — the same report, counted once.
  */
 export function deriveSourceIndependenceGroup(input: IndependenceGroupInput): string {
   if (input.isOfficialAnnouncement) {
-    return `official:${input.sourceId}`;
+    return `official:${outletIdentity(input)}`;
   }
+
   const outlet = input.attributedOutlet?.trim();
   if (outlet) {
     const normalized = normalizeAlias(outlet);
@@ -40,7 +85,18 @@ export function deriveSourceIndependenceGroup(input: IndependenceGroupInput): st
       return `origin:${normalized}`;
     }
   }
-  return `source:${input.sourceId}`;
+
+  const author = input.author?.trim();
+  if (author) {
+    const normalized = normalizeAlias(author);
+    // Guard against bylines that identify a desk rather than a person; those are not evidence
+    // that two reports share an origin.
+    if (normalized && !GENERIC_BYLINES.has(normalized)) {
+      return `byline:${normalized}`;
+    }
+  }
+
+  return outletIdentity(input);
 }
 
 export interface EvidenceSummaryInput {

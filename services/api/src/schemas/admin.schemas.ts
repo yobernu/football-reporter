@@ -41,6 +41,9 @@ export const createSourceSchema = z.object({
   permittedUseNotes: z.string().max(500).nullable().optional(),
   supportedCategories: z.array(z.string()).optional(),
   isActive: z.boolean().optional(),
+  // Off unless an operator has established that this publisher's imagery may be republished.
+  // A public feed does not license the photography inside it.
+  imageUseAllowed: z.boolean().optional(),
   collectionIntervalSeconds: z.number().int().min(60).max(86_400).optional(),
   credentialReference: z.string().max(120).nullable().optional(),
 });

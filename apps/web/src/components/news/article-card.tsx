@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { ArticleImage, ImageCredit } from "@/components/news/article-image";
 import { ConfirmationBadge, CorrectedBadge } from "@/components/news/confirmation-badge";
 import { EmptyState } from "@/components/news/primitives";
 import { categoryName, relativeTime, transferStageLabel } from "@/features/public/formatting";
@@ -31,26 +32,35 @@ function Timestamp({ article }: { article: ArticleSummary }) {
 /** The lead story: the one card on the page allowed to be loud. */
 export function LeadArticleCard({ article }: { article: ArticleSummary }) {
   return (
-    <Card className="group relative overflow-hidden p-7 transition-colors hover:border-primary/40 sm:p-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link href={`/category/${article.primaryCategory}`} className="eyebrow hover:underline">
-          {categoryName(article.primaryCategory)}
-        </Link>
-        <Separator orientation="vertical" className="h-3" />
-        <Timestamp article={article} />
+    <Card className="group relative overflow-hidden transition-colors hover:border-primary/40">
+      {article.leadImageUrl ? (
+        <div className="aspect-[2/1] w-full overflow-hidden border-b">
+          <ArticleImage article={article} sizes="100vw" priority />
+        </div>
+      ) : null}
+
+      <div className="p-7 sm:p-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/category/${article.primaryCategory}`} className="eyebrow hover:underline">
+            {categoryName(article.primaryCategory)}
+          </Link>
+          <Separator orientation="vertical" className="h-3" />
+          <Timestamp article={article} />
+        </div>
+
+        <h1 className="mt-4 max-w-3xl text-3xl leading-[1.12] font-semibold sm:text-[2.6rem]">
+          <Link href={`/articles/${article.slug}`} className="after:absolute after:inset-0">
+            {article.title}
+          </Link>
+        </h1>
+
+        <p className="text-muted-foreground mt-4 max-w-2xl text-base leading-relaxed">
+          {article.summary}
+        </p>
+
+        <ArticleMeta article={article} className="mt-6" />
+        <ImageCredit article={article} />
       </div>
-
-      <h1 className="mt-4 max-w-3xl text-3xl leading-[1.12] font-semibold sm:text-[2.6rem]">
-        <Link href={`/articles/${article.slug}`} className="after:absolute after:inset-0">
-          {article.title}
-        </Link>
-      </h1>
-
-      <p className="text-muted-foreground mt-4 max-w-2xl text-base leading-relaxed">
-        {article.summary}
-      </p>
-
-      <ArticleMeta article={article} className="mt-6" />
     </Card>
   );
 }
@@ -58,25 +68,33 @@ export function LeadArticleCard({ article }: { article: ArticleSummary }) {
 /** The default card used in every grid. */
 export function ArticleCard({ article }: { article: ArticleSummary }) {
   return (
-    <Card className="group relative h-full p-5 transition-colors hover:border-primary/40">
-      <div className="flex items-center justify-between gap-3">
-        <Link href={`/category/${article.primaryCategory}`} className="eyebrow hover:underline">
-          {categoryName(article.primaryCategory)}
-        </Link>
-        <Timestamp article={article} />
+    <Card className="group relative h-full overflow-hidden transition-colors hover:border-primary/40">
+      {article.leadImageUrl ? (
+        <div className="aspect-[16/9] w-full overflow-hidden border-b">
+          <ArticleImage article={article} />
+        </div>
+      ) : null}
+
+      <div className="p-5">
+        <div className="flex items-center justify-between gap-3">
+          <Link href={`/category/${article.primaryCategory}`} className="eyebrow hover:underline">
+            {categoryName(article.primaryCategory)}
+          </Link>
+          <Timestamp article={article} />
+        </div>
+
+        <h3 className="mt-3 text-lg leading-snug font-semibold">
+          <Link href={`/articles/${article.slug}`} className="after:absolute after:inset-0">
+            {article.title}
+          </Link>
+        </h3>
+
+        <p className="text-muted-foreground mt-2 line-clamp-3 text-sm leading-relaxed">
+          {article.summary}
+        </p>
+
+        <ArticleMeta article={article} className="mt-4 pt-4 border-t" />
       </div>
-
-      <h3 className="mt-3 text-lg leading-snug font-semibold">
-        <Link href={`/articles/${article.slug}`} className="after:absolute after:inset-0">
-          {article.title}
-        </Link>
-      </h3>
-
-      <p className="text-muted-foreground mt-2 line-clamp-3 text-sm leading-relaxed">
-        {article.summary}
-      </p>
-
-      <ArticleMeta article={article} className="mt-4 pt-4 border-t" />
     </Card>
   );
 }

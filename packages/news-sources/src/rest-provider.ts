@@ -73,6 +73,8 @@ export class RestSourceProvider implements SourceProvider {
       title: entry.title,
       description: clampExcerpt(entry.excerpt ?? entry.summary ?? "", 500) || null,
       author: entry.author ?? null,
+      // REST adapters have no agreed image field; imagery comes from feeds today.
+      leadImageUrl: null,
       publishedAt: toUtcDate(entry.publishedAt),
       metadata: { adapter: "rest_api" },
     }));

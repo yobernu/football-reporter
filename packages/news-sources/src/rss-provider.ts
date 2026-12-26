@@ -1,7 +1,14 @@
 import { clampExcerpt, toUtcDate } from "@football-reporter/core";
 import { XMLParser } from "fast-xml-parser";
 import { assertSafeSourceUrl } from "./normalize";
-import type { FetchResult, RawFetchedItem, SourceConfig, SourceProvider } from "./types";
+import {
+  COLLECTOR_ACCEPT_HEADER,
+  collectorUserAgent,
+  type FetchResult,
+  type RawFetchedItem,
+  type SourceConfig,
+  type SourceProvider,
+} from "./types";
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -43,6 +50,84 @@ function extractAtomLink(linkNode: unknown): string {
   return "";
 }
 
+const IMAGE_EXTENSION_PATTERN = /\.(?:jpe?g|png|gif|webp|avif)(?:$|\?)/i;
+
+/** True when a feed node's `type`/`medium` attributes, or its URL, say it is an image. */
+function looksLikeImage(record: Record<string, unknown>, url: string): boolean {
+  const type = String(record["@_type"] ?? "").toLowerCase();
+  if (type.startsWith("image/")) {
+    return true;
+  }
+  if (type && !type.startsWith("image/")) {
+    // An explicit non-image type (audio/mpeg on a podcast enclosure) settles it.
+    return false;
+  }
+  const medium = String(record["@_medium"] ?? "").toLowerCase();
+  return medium === "image" || IMAGE_EXTENSION_PATTERN.test(url);
+}
+
+/**
+ * Collects image URLs from the shapes feeds actually use: RSS `<enclosure>`, the Media RSS
+ * namespace (`media:content`, `media:thumbnail`, and both nested inside `media:group`), and
+ * Atom's `<link rel="enclosure">`.
+ *
+ * Every candidate goes through the same SSRF guard as a feed endpoint, because this URL is
+ * attacker-controlled in exactly the way a feed URL is not: a compromised or hostile feed can
+ * name any host it likes, and the URL ends up fetched by whatever renders the page.
+ */
+function extractImageUrls(node: Record<string, unknown>, baseUrl: string): string[] {
+  const groups = toArray(node["media:group"] as Record<string, unknown>[] | undefined);
+  const candidates: unknown[] = [
+    ...toArray(node.enclosure as unknown[]),
+    ...toArray(node["media:content"] as unknown[]),
+    ...toArray(node["media:thumbnail"] as unknown[]),
+    ...groups.flatMap((group) => [
+      ...toArray(group["media:content"] as unknown[]),
+      ...toArray(group["media:thumbnail"] as unknown[]),
+    ]),
+    // Atom carries enclosures on <link rel="enclosure">.
+    ...toArray(node.link as unknown[]).filter(
+      (entry) =>
+        entry !== null &&
+        typeof entry === "object" &&
+        String((entry as Record<string, unknown>)["@_rel"] ?? "") === "enclosure",
+    ),
+  ];
+
+  const urls: string[] = [];
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== "object") {
+      continue;
+    }
+    const record = candidate as Record<string, unknown>;
+    const rawUrl = String(record["@_url"] ?? record["@_href"] ?? "").trim();
+    if (!rawUrl) {
+      continue;
+    }
+
+    let absolute: string;
+    try {
+      absolute = new URL(rawUrl, baseUrl).toString();
+    } catch {
+      continue;
+    }
+    if (!looksLikeImage(record, absolute)) {
+      continue;
+    }
+    try {
+      assertSafeSourceUrl(absolute);
+    } catch {
+      // A private or non-http address in a feed is hostile or broken either way: drop it and
+      // keep the item, rather than losing the story over its picture.
+      continue;
+    }
+    if (!urls.includes(absolute)) {
+      urls.push(absolute);
+    }
+  }
+  return urls;
+}
+
 export function parseFeedXml(xml: string, baseUrl: string): RawFetchedItem[] {
   const parsed = xmlParser.parse(xml) as Record<string, unknown>;
 
@@ -68,6 +153,7 @@ export function parseFeedXml(xml: string, baseUrl: string): RawFetchedItem[] {
         const description = readText(item.description || item["content:encoded"]).trim() || null;
         const author = readText(item.author || item["dc:creator"]).trim() || null;
         const publishedAt = toUtcDate(readText(item.pubDate || item["dc:date"]));
+        const images = extractImageUrls(item, baseUrl);
 
         return {
           externalId: guid,
@@ -75,9 +161,11 @@ export function parseFeedXml(xml: string, baseUrl: string): RawFetchedItem[] {
           title,
           description: description ? clampExcerpt(description, 500) : null,
           author,
+          leadImageUrl: images[0] ?? null,
           publishedAt,
           metadata: {
             categories: toArray(item.category).map(readText).filter(Boolean),
+            images,
           },
         };
       })
@@ -100,6 +188,7 @@ export function parseFeedXml(xml: string, baseUrl: string): RawFetchedItem[] {
       const authorObj = entry.author as Record<string, unknown> | undefined;
       const author = readText(authorObj?.name ?? entry.author).trim() || null;
       const publishedAt = toUtcDate(readText(entry.published || entry.updated));
+      const images = extractImageUrls(entry, baseUrl);
 
       return {
         externalId: id,
@@ -107,8 +196,10 @@ export function parseFeedXml(xml: string, baseUrl: string): RawFetchedItem[] {
         title,
         description: summary ? clampExcerpt(summary, 500) : null,
         author,
+        leadImageUrl: images[0] ?? null,
         publishedAt,
         metadata: {
+          images,
           categories: toArray(entry.category)
             .map((cat) =>
               cat && typeof cat === "object"
@@ -138,8 +229,8 @@ export class RssSourceProvider implements SourceProvider {
     });
 
     const headers: Record<string, string> = {
-      Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9",
-      "User-Agent": "FootballReporterBot/1.0 (+editorial-newsroom)",
+      Accept: COLLECTOR_ACCEPT_HEADER,
+      "User-Agent": collectorUserAgent(),
     };
     if (source.etag) {
       headers["If-None-Match"] = source.etag;

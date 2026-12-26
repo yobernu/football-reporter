@@ -304,3 +304,93 @@ describe("story matching", () => {
     expect(match).toBeNull();
   });
 });
+
+describe("source independence (BR-003)", () => {
+  it("counts several feeds from one publisher as a single outlet", () => {
+    // BBC's main football feed and its per-club feeds are separate `sources` rows. Without the
+    // publisher key, one BBC story arriving on two of them would read as two confirmations.
+    const main = deriveSourceIndependenceGroup({
+      sourceId: "source-bbc-main",
+      publisherKey: "bbc-sport",
+    });
+    const club = deriveSourceIndependenceGroup({
+      sourceId: "source-bbc-arsenal",
+      publisherKey: "bbc-sport",
+    });
+
+    expect(main).toBe(club);
+  });
+
+  it("keeps different publishers independent", () => {
+    expect(deriveSourceIndependenceGroup({ sourceId: "a", publisherKey: "bbc-sport" })).not.toBe(
+      deriveSourceIndependenceGroup({ sourceId: "b", publisherKey: "sky-sports" }),
+    );
+  });
+
+  it("groups by the credited outlet before anything else", () => {
+    // Two different publishers both crediting Sky are repeating one report, not two.
+    const first = deriveSourceIndependenceGroup({
+      sourceId: "a",
+      publisherKey: "reach-plc",
+      attributedOutlet: "Sky Sports",
+    });
+    const second = deriveSourceIndependenceGroup({
+      sourceId: "b",
+      publisherKey: "espn",
+      attributedOutlet: "sky sports",
+    });
+
+    expect(first).toBe(second);
+  });
+
+  it("groups by byline when no outlet is credited", () => {
+    // A staff reporter's copy frequently runs across several titles with no "according to".
+    const first = deriveSourceIndependenceGroup({
+      sourceId: "a",
+      publisherKey: "reach-plc",
+      author: "Alex Morgan-Smith",
+    });
+    const second = deriveSourceIndependenceGroup({
+      sourceId: "b",
+      publisherKey: "espn",
+      author: "alex morgan smith",
+    });
+
+    expect(first).toBe(second);
+  });
+
+  it("does not treat a desk byline as evidence of a shared origin", () => {
+    const first = deriveSourceIndependenceGroup({
+      sourceId: "a",
+      publisherKey: "sky-sports",
+      author: "Staff Reporter",
+    });
+    const second = deriveSourceIndependenceGroup({
+      sourceId: "b",
+      publisherKey: "espn",
+      author: "Staff Reporter",
+    });
+
+    expect(first).not.toBe(second);
+  });
+
+  it("falls back to the feed when a source has no publisher key", () => {
+    expect(deriveSourceIndependenceGroup({ sourceId: "lone-feed" })).toBe("source:lone-feed");
+  });
+
+  it("still separates two official announcements from different publishers", () => {
+    const arsenal = deriveSourceIndependenceGroup({
+      sourceId: "a",
+      publisherKey: "arsenal-official",
+      isOfficialAnnouncement: true,
+    });
+    const chelsea = deriveSourceIndependenceGroup({
+      sourceId: "b",
+      publisherKey: "chelsea-official",
+      isOfficialAnnouncement: true,
+    });
+
+    expect(arsenal).not.toBe(chelsea);
+    expect(arsenal.startsWith("official:")).toBe(true);
+  });
+});

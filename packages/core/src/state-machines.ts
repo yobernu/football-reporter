@@ -57,7 +57,10 @@ const STORY_TRANSITIONS: Record<StoryStatus, readonly StoryStatus[]> = {
   AWAITING_EVIDENCE: ["VERIFIED", "NEEDS_REVIEW", "REJECTED", "MERGED", "ARCHIVED"],
   VERIFIED: ["REPORT_REQUIRED", "NEEDS_REVIEW", "MERGED", "ARCHIVED"],
   REPORT_REQUIRED: ["REPORT_GENERATED", "NEEDS_REVIEW", "REJECTED", "MERGED"],
-  REPORT_GENERATED: ["COMPLETED", "NEEDS_REVIEW", "REJECTED", "ARCHIVED"],
+  // Back to PROCESSING when new coverage arrives for a story we have already written about.
+  // A story does not stop developing because an article exists: the alternative is that late
+  // coverage opens a parallel story and we publish twice about one event.
+  REPORT_GENERATED: ["COMPLETED", "PROCESSING", "NEEDS_REVIEW", "REJECTED", "ARCHIVED"],
   COMPLETED: ["PROCESSING", "ARCHIVED"],
   NEEDS_REVIEW: ["VERIFIED", "REPORT_REQUIRED", "REJECTED", "MERGED", "ARCHIVED"],
   REJECTED: ["ARCHIVED"],
